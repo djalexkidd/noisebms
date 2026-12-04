@@ -119,6 +119,12 @@ func _draw() -> void:
 	Playfield.drawMetal(self, CENTER_PLATE)
 	Playfield.drawScreen(self, TITLE_SCREEN)
 	Playfield.drawScreen(self, BPM_SCREEN)
+	# FPS COUNTER (DISPLAY SETTINGS) takes the place of the BPM: 3 digits, a 4th one only from 1000 FPS
+	if Global.show_fps:
+		draw_string(Playfield.FONT, BPM_SCREEN.position + Vector2(10, 21), "FPS", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Playfield.LABEL_COLOR)
+		var fps : int = mini(roundi(Engine.get_frames_per_second()), 9999)
+		Playfield.drawNumber(self, Vector2(BPM_SCREEN.end.x - 10, BPM_SCREEN.position.y + 25), fps, 4 if fps >= 1000 else 3, 20)
+		return
 	draw_string(Playfield.FONT, BPM_SCREEN.position + Vector2(10, 21), "BPM", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Playfield.LABEL_COLOR)
 	var bpm : float = playing[0].currentBpm() if not playing.is_empty() else 0.0
 	if bpm > 0.0:

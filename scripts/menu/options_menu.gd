@@ -54,9 +54,11 @@ var categories = [
 		{"name": "FULL SCREEN", "var": "fullscreen", "type": "bool", "desc": "Play in a window or in full screen."},
 		{"name": "V-SYNC", "var": "vsync", "type": "bool", "desc": "Sync the frames with the screen. In game the inputs are read up to 1000 times per second either way. OFF may tear."},
 		{"name": "TIMING DISPLAY", "var": "show_timing", "type": "bool", "desc": "Show the timing error in ms under the judgement."},
+		{"name": "FPS COUNTER", "var": "show_fps", "type": "bool", "desc": "Show the frames per second in place of the BPM in game."},
 	]},
 	{"title": ["VIDEO", "SETTINGS"], "icon": "video", "desc": "Animations shown while playing.", "items": [
 		{"name": "COPPER BARS", "var": "copper_bars", "type": "bool", "desc": "Amiga demo copper bars between the playfields when playing a module (.MOD, .XM)."},
+		{"name": "COPPER BARS TYPE", "var": "copper_bars_type", "type": "choice", "values": ["NOISEBMS", "KAOS"], "labels": ["NOISEBMS", "KAOS"], "desc": "NOISEBMS follows the volume in dB. KAOS extends on tracker commands and retracts in steps."},
 	]},
 	{"title": ["SOUND", "SETTINGS"], "icon": "sound", "desc": "Volume and audio latency.", "items": [
 		{"name": "MASTER VOLUME", "var": "master_volume", "type": "int", "min": 0, "max": 100, "step": 5, "format": "%d %%", "desc": "Volume of the whole game."},

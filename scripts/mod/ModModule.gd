@@ -14,6 +14,7 @@ const AMIGA_CLOCK : float = 3546895.0
 const PERIOD_MIN : int = 113
 const PERIOD_MAX : int = 856
 const ROWS : int = 64
+const PAL_HZ : int = 50
 # Rows of a measure, most modules have 4 rows per beat and 4 beats per measure
 const ROWS_PER_MEASURE : int = 16
 # Stop the replay of songs looping forever (seconds)
@@ -37,6 +38,8 @@ var patterns : Array = []
 # env is the automation of the note, 4 values per change: time since the note, period, volume (0~64), retrigger (0 or 1)
 # pan is the panning when the note starts, from -1.0 (left) to 1.0 (right)
 var notes : Array = []
+# PAL frames on which the tracker row extends each channel’s copper bar.
+var copperTicks : Array[PackedInt32Array] = []
 # Duration of the song (seconds)
 var length : float = 0.0
 # Start time of each measure (seconds), they follow the tempo changes of the song
@@ -130,8 +133,18 @@ func newChannel() -> Dictionary:
 		"porta_target": 0, "porta_speed": 0, "vibrato_speed": 0, "vibrato_depth": 0, "vibrato_pos": 0,
 		"tremolo_speed": 0, "tremolo_depth": 0, "tremolo_pos": 0, "loop_row": 0, "loop_count": 0}
 
+func resetCopperTicks() -> void:
+	copperTicks.clear()
+	for c in channels:
+		copperTicks.append(PackedInt32Array())
+
+# A tracker row becomes visible on the first PAL frame at or after its start.
+static func copperTick(time : float) -> int:
+	return ceili(time * PAL_HZ - 0.000001)
+
 # Play the whole song without sound to fill the notes
 func replay() -> void:
+	resetCopperTicks()
 	var speed : int = 6
 	var bpm : int = 125
 	var time : float = 0.0
@@ -151,9 +164,14 @@ func replay() -> void:
 			measures.append(time)
 		var pattern : PackedByteArray = patterns[order[order_pos]]
 		var flow : Dictionary = {"jump_order": -1, "break_row": -1, "loop_row": -1, "row_delay": 0, "stop": false}
+		var pal_tick : int = copperTick(time)
 		for c in channels:
 			var o : int = (row * channels + c) * 4
-			var effect : int = pattern[o + 2] & 0x0F
+			# KAOS reads the third byte of each MOD cell at tick zero.
+			var command : int = pattern[o + 2]
+			if command != 0:
+				copperTicks[c].append(pal_tick)
+			var effect : int = command & 0x0F
 			var param : int = pattern[o + 3]
 			# Speed changes apply to the whole row
 			if effect == 0xF:
@@ -163,7 +181,7 @@ func replay() -> void:
 					speed = param
 				else:
 					bpm = param
-			startRow(state[c], c, (pattern[o] & 0xF0) | (pattern[o + 2] >> 4), ((pattern[o] & 0x0F) << 8) | pattern[o + 1], effect, param, row, time, flow)
+			startRow(state[c], c, (pattern[o] & 0xF0) | (command >> 4), ((pattern[o] & 0x0F) << 8) | pattern[o + 1], effect, param, row, time, flow)
 		var tick_length : float = 2.5 / bpm
 		for tick in speed * (flow.row_delay + 1):
 			for c in channels:

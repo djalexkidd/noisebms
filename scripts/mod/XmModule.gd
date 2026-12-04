@@ -182,6 +182,7 @@ func newXmChannel() -> Dictionary:
 		"loop_row": 0, "loop_count": 0}
 
 func replay() -> void:
+	resetCopperTicks()
 	var speed : int = initialSpeed if initialSpeed > 0 else 6
 	var bpm : int = initialBpm if initialBpm >= 32 else 125
 	var time : float = 0.0
@@ -215,8 +216,12 @@ func replay() -> void:
 					speed = cells[o + 4]
 				else:
 					bpm = cells[o + 4]
+		var pal_tick : int = copperTick(time)
 		for c in channels:
 			var o : int = (row * channels + c) * 5
+			# XM stores the instrument and effect type in separate bytes.
+			if cells[o + 1] != 0 or cells[o + 3] != 0:
+				copperTicks[c].append(pal_tick)
 			startXmRow(state[c], c, cells.slice(o, o + 5), row, time, flow)
 		var tick_length : float = 2.5 / bpm
 		for tick in speed * (flow.row_delay + 1):

@@ -78,12 +78,15 @@ var turntable_skin = "standard"
 var menu_background = "grid"
 # Show the timing error in ms under the judgement
 var show_timing = false
+# Show the frames per second in place of the BPM in game
+var show_fps = false
 # Extra audio latency in ms (bluetooth headphones...), positive when the sound comes late
 var audio_offset = 0
 var fullscreen = false
 var vsync = true
 # Copper bars between the playfields while a module plays (VIDEO SETTINGS)
 var copper_bars = true
+var copper_bars_type = "NOISEBMS"
 # Volume of the Master bus, in percent
 var master_volume = 100
 # The welcome screen shows once, on the first start
@@ -96,7 +99,9 @@ const SETTING_DEFAULTS = {
 	"fullscreen": false,
 	"vsync": true,
 	"copper_bars": true,
+	"copper_bars_type": "NOISEBMS",
 	"show_timing": false,
+	"show_fps": false,
 	"master_volume": 100,
 	"audio_offset": 0,
 	"custom_music_select_bgm": "",
