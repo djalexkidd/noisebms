@@ -1768,6 +1768,12 @@ func drawCover(canvas : CanvasItem, rect : Rect2, text : String, edgeAtBottom : 
 	if rect.size.y >= 24.0:
 		canvas.draw_string(FONT, Vector2(keysCenter() - 100, rect.get_center().y + 6), text, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, COVER_TEXT)
 
+# Face of a key in p1_frame.png
+static func keyFace(i : int) -> Rect2:
+	var region : Rect2 = KEY_WHITE_RECT if i % 2 == 0 else KEY_BLACK_RECT
+	region.position.x += KEY_SPACING * floorf(i / 2.0)
+	return region
+
 # Key frame and scratch frame of the game art, the held keys are drawn again in red over it
 func drawKeys(canvas : CanvasItem) -> void:
 	var frameSize : Vector2 = keyFrame.get_size()
@@ -1776,8 +1782,7 @@ func drawKeys(canvas : CanvasItem) -> void:
 		if not pressed[i]:
 			continue
 		var white : bool = i % 2 == 0
-		var region : Rect2 = KEY_WHITE_RECT if white else KEY_BLACK_RECT
-		region.position.x += KEY_SPACING * floorf(i / 2.0)
+		var region : Rect2 = keyFace(i)
 		var dest := Rect2(keyFrameOrigin + Vector2(region.position.x * KEY_SCALE, region.position.y * KEY_SCALE_Y), Vector2(region.size.x * KEY_SCALE, region.size.y * KEY_SCALE_Y))
 		canvas.draw_texture_rect_region(keyFrame, dest, region, KEY_LIGHT_WHITE if white else KEY_LIGHT_BLACK)
 	canvas.draw_texture_rect(scratchFrame, Rect2(laneLeft[7], KEYS_TOP, SCRATCH_WIDTH, SCRATCH_HEIGHT), false, KEY_LIGHT_WHITE if pressed[7] else skin["keys"])

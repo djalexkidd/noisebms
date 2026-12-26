@@ -190,7 +190,7 @@ Le terrain tourne et zoome autour du centre des lanes. Il fait environ 370 px de
 | `hidden` | Les notes disparaissent avant la ligne de jugement. |
 | `sudden` | Les notes n'apparaissent qu'au dernier moment. |
 | `dizzy` | Les notes tournent sur elles-mêmes, et sont droites en arrivant. |
-| `thick` | Épaissit les notes et les touches. |
+| `thick` | Épaissit les notes. |
 | `white` | Blanchit les notes. |
 | `trail` | Copies de chaque côté des notes et de la ligne de jugement, espacées de cette distance en **px**. |
 

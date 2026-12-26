@@ -22,13 +22,14 @@ const BEND_STEP : float = 32.0
 const REDRAW_USEC : int = 4000
 const TRAIL_COPIES : int = 4
 const NOTE_HEIGHT : float = 6.0
-# Added to the height of the notes and the keys by the thick mod
+# Added to the height of the notes by the thick mod
 const THICK : float = 20.0
-const KEY_HEIGHT : float = 14.0
-const KEY_WHITE : Color = Color(0.85, 0.87, 0.9)
-const KEY_BLACK : Color = Color(0.2, 0.22, 0.32)
-const KEY_SCRATCH : Color = Color(0.45, 0.1, 0.12)
-const KEY_LIT : Color = Color(1.0, 0.25, 0.2)
+# Width of a lane in the key frame (px of the art)
+const KEY_ART_WIDTH : float = 100.0
+# The keys and the turntable are cut in pieces when they are seen at an angle, for the perspective of their art
+const SPRITE_PIECES : int = 3
+# Space between the images of the atlas (px)
+const ATLAS_GAP : int = 2
 const BENDING : Array = ["drunk", "beat", "bumpy"]
 
 var field : Playfield
@@ -79,7 +80,14 @@ var modPoint : ModPoint = ModPoint.new()
 # Triangles of the drawing, sent at once
 var vertices : PackedVector2Array
 var colors : PackedColorArray
+var uvs : PackedVector2Array
 var indices : PackedInt32Array
+# Everything is drawn with one texture: the key frame, the turntable frame, the disc and a white square for the plain colors
+var atlas : ImageTexture
+var keyArt : Rect2
+var scratchArt : Rect2
+var discArt : Rect2
+var plain : Rect2
 
 func _ready() -> void:
 	laneX.resize(8)
@@ -94,6 +102,33 @@ func _ready() -> void:
 	laneAlpha.resize(8)
 	for i in 8:
 		place[i] = (7 if i == 7 else i) if field.mirrored else (0 if i == 7 else i + 1)
+
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	makeAtlas()
+
+# The art of the keys and the turntable side by side, with the disc chosen in the CUSTOMIZE menu
+func makeAtlas() -> void:
+	var white_ : Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	white_.fill(Color.WHITE)
+	var images : Array = [field.keyFrame.get_image(), field.scratchFrame.get_image(), field.disc.texture.get_image(), white_]
+	var width : int = ATLAS_GAP
+	var height : int = 0
+	for image in images:
+		width += image.get_width() + ATLAS_GAP
+		height = maxi(height, image.get_height())
+	var sheet : Image = Image.create(width, height + ATLAS_GAP * 2, false, Image.FORMAT_RGBA8)
+	var places : Array = []
+	var x : int = ATLAS_GAP
+	for image in images:
+		image.convert(Image.FORMAT_RGBA8)
+		sheet.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(x, ATLAS_GAP))
+		places.append(Rect2(Vector2(x, ATLAS_GAP), image.get_size()))
+		x += image.get_width() + ATLAS_GAP
+	atlas = ImageTexture.create_from_image(sheet)
+	keyArt = places[0]
+	scratchArt = places[1]
+	discArt = places[2]
+	plain = Rect2(places[3].get_center() / atlas.get_size(), Vector2.ZERO)
 
 func _process(_delta : float) -> void:
 	if fieldName == "a" and Time.get_ticks_usec() - lastDraw >= REDRAW_USEC * (2 if copies else 1):
@@ -268,7 +303,7 @@ func noteAlpha(i : int, d : float) -> float:
 	alpha *= 1.0 - suddenMod * smoothstep(200.0, 320.0, d)
 	return clampf(alpha, 0.0, 1.0)
 
-func quad(a : Vector2, b : Vector2, c : Vector2, d : Vector2, from : Color, to : Color) -> void:
+func quad(a : Vector2, b : Vector2, c : Vector2, d : Vector2, from : Color, to : Color, uv : Rect2 = plain) -> void:
 	var k : int = vertices.size()
 	vertices.append(a)
 	vertices.append(b)
@@ -278,6 +313,10 @@ func quad(a : Vector2, b : Vector2, c : Vector2, d : Vector2, from : Color, to :
 	colors.append(from)
 	colors.append(to)
 	colors.append(to)
+	uvs.append(uv.position)
+	uvs.append(Vector2(uv.end.x, uv.position.y))
+	uvs.append(uv.end)
+	uvs.append(Vector2(uv.position.x, uv.end.y))
 	for corner in [0, 1, 2, 0, 2, 3]:
 		indices.append(k + corner)
 
@@ -308,9 +347,28 @@ func plate(i : int, d : float, rect : Rect2, color : Color) -> void:
 		corners[k] = project(p + Vector3(corner.x, corner.y, 0.0))
 	quad(corners[0], corners[1], corners[2], corners[3], color, color)
 
+# A part of the atlas on the judge line of a lane, "rect" goes through "local" then the confusion mod
+func sprite(i : int, local : Transform2D, rect : Rect2, region : Rect2, color : Color) -> void:
+	var p : Vector3 = point(i, 0.0)
+	var pieces : int = 1 if basis3.x.z == 0.0 and basis3.y.z == 0.0 else SPRITE_PIECES
+	local = Transform2D(turn[i], Vector2.ONE * size[i], 0.0, Vector2.ZERO) * local
+	var points : PackedVector2Array = []
+	for y in pieces + 1:
+		for x in pieces + 1:
+			var at : Vector2 = local * (rect.position + rect.size * Vector2(x, y) / pieces)
+			points.append(project(p + Vector3(at.x, at.y, 0.0)))
+	var cell : Vector2 = region.size / pieces / atlas.get_size()
+	var start : Vector2 = region.position / atlas.get_size()
+	for y in pieces:
+		for x in pieces:
+			var k : int = y * (pieces + 1) + x
+			quad(points[k], points[k + 1], points[k + pieces + 2], points[k + pieces + 1], color, color,
+				Rect2(start + cell * Vector2(x, y), cell))
+
 func _draw() -> void:
 	vertices.clear()
 	colors.clear()
+	uvs.clear()
 	indices.clear()
 	# Not before the mods are read once
 	if size[0] == 0.0 or not visible:
@@ -344,7 +402,8 @@ func _draw() -> void:
 				drawNote(i, note)
 	drawTrail(first)
 	if not indices.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, vertices, colors)
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, vertices, colors, uvs,
+			PackedInt32Array(), PackedFloat32Array(), atlas.get_rid())
 	drawBursts()
 
 # Copies of the judge line and the notes on both sides, fainter and fainter, at this distance (px)
@@ -359,7 +418,8 @@ func drawTrail(first : int) -> void:
 		for side in [shift, -shift]:
 			for k in range(first, last, 4):
 				quad(vertices[k] + side, vertices[k + 1] + side, vertices[k + 2] + side, vertices[k + 3] + side,
-					Color(colors[k], colors[k].a * alpha), Color(colors[k + 2], colors[k + 2].a * alpha))
+					Color(colors[k], colors[k].a * alpha), Color(colors[k + 2], colors[k + 2].a * alpha),
+					Rect2(uvs[k], uvs[k + 2] - uvs[k]))
 
 # A strip all along a lane, from the points of this lane kept in path
 func strip(i : int, left : float, right : float, color : Color) -> void:
@@ -376,18 +436,33 @@ func drawMeasures() -> void:
 			var half : float = field.laneWidth[i] / 2.0
 			plate(i, d, Rect2(-half, -0.5, half * 2.0, 1.0), Color(Playfield.MEASURE_COLOR, Playfield.MEASURE_COLOR.a * stealth[i] * laneAlpha[i]))
 
-# The judge line of a lane with its key, on the other side of the notes
+# The key of a lane or the turntable, from the art of the playfield: the red strip on top of it is the judge line.
+# Upside down when the notes come from below, on the other side of them
 func drawReceptor(i : int) -> void:
 	if dark[i] <= 0.0:
 		return
-	var half : float = field.laneWidth[i] / 2.0 * size[i]
-	var color : Color = KEY_SCRATCH if i == 7 else (KEY_WHITE if i % 2 == 0 else KEY_BLACK)
-	if field.pressed[i] or field.hitFlash[i] > 0.5:
-		color = KEY_LIT
-	var height : float = KEY_HEIGHT + noteHeight - NOTE_HEIGHT
-	var top : float = 3.0 if direction[i] >= 0.0 else -3.0 - height * size[i]
-	plate(i, 0.0, Rect2(-half + 1.0, top, half * 2.0 - 2.0, height * size[i]), Color(color, dark[i]))
-	plate(i, 0.0, Rect2(-half, -3.0, half * 2.0, 6.0), Color(Playfield.JUDGE_LINE_COLOR, dark[i]))
+	var lit : bool = field.pressed[i] or field.hitFlash[i] > 0.5
+	var side : float = 1.0 if direction[i] >= 0.0 else -1.0
+	var local := Transform2D(Vector2(1, 0), Vector2(0, side), Vector2.ZERO)
+	var top : float = Playfield.KEYS_TOP - Playfield.PERFECT_YPOS
+	var tint : Color = Color(field.skin["keys"], dark[i])
+	if i == 7:
+		var frame := Rect2(-Playfield.SCRATCH_WIDTH / 2.0, top, Playfield.SCRATCH_WIDTH, Playfield.SCRATCH_HEIGHT)
+		sprite(i, local, frame, scratchArt, Color(Playfield.KEY_LIGHT_WHITE, dark[i]) if lit else tint)
+		var hole : Vector2 = local * (frame.position + Playfield.SCRATCH_HOLE_CENTER * frame.size / Playfield.SCRATCH_ART_SIZE)
+		var disc : Vector2 = discArt.size * field.disc.scale
+		sprite(i, Transform2D(field.disc.rotation, hole), Rect2(-disc / 2.0, disc), discArt, Color(1, 1, 1, dark[i]))
+		return
+	var scale_ := Vector2(Playfield.KEY_SCALE, Playfield.KEY_SCALE_Y)
+	# Piece of the key frame around this lane
+	var left : float = Playfield.FRAME_FIRST_KEY_X + KEY_ART_WIDTH * (i - 0.5)
+	sprite(i, local, Rect2(-Playfield.KEY_WIDTH / 2.0, top, Playfield.KEY_WIDTH, Playfield.KEYS_HEIGHT),
+		Rect2(keyArt.position + Vector2(left, 0.0), Vector2(KEY_ART_WIDTH, keyArt.size.y)), tint)
+	if lit:
+		var face : Rect2 = Playfield.keyFace(i)
+		sprite(i, local, Rect2((face.position - Vector2(left, 0.0)) * scale_ + Vector2(-Playfield.KEY_WIDTH / 2.0, top), face.size * scale_),
+			Rect2(keyArt.position + face.position, face.size),
+			Color(Playfield.KEY_LIGHT_WHITE if i % 2 == 0 else Playfield.KEY_LIGHT_BLACK, dark[i]))
 
 func drawNote(i : int, note : Note) -> void:
 	if stealth[i] <= 0.0:
