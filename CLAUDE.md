@@ -119,6 +119,9 @@ Comme sur IIDX, une musique est **une seule entrée** avec toutes ses difficult�
 - Une catégorie LEVEL n'a que les difficultés de son niveau.
 - `difficulty_panel.gd` (`SongInfo/Difficulties`) dessine à gauche une case par difficulté (niveau, nom, lampe), la choisie surélevée ; au-delà de 5 elles défilent. L'aperçu reste le même d'une difficulté à l'autre (`preview_path()`).
 
+### Cache de la sélection (`Loader.gd`)
+`user://song_catalog.json` garde par fichier de chart (`files`) un `stamp` (date et taille ; pour un modchart, aussi ceux de sa chart) et ses métadonnées (`charts`, vide si le fichier n'est pas jouable). `clear_song_catalog()` marque seulement le cache `stale` : `get_song_catalog()` reparcourt alors `user://songs` et n'analyse (`analyse_song()`) que les fichiers nouveaux ou modifiés. Augmenter `SONG_CACHE_VERSION` si les métadonnées ou la génération des charts changent (tout est réanalysé). Les scores n'en dépendent pas (clé : chemin et difficulté).
+
 ### Chargement de la sélection (`loading_screen.gd`)
 `music_select.gd` pose l'écran en premier, construit les entrées par lots (une image toutes les 8 ms) pour qu'il reste animé, puis `await loading_screen.finish()`.
 - Fond bleu CPC, police `assets/font/amstrad_cpc464.ttf` (importée sans anticrénelage), en bas à droite le personnage (`assets/loading/walk.0~2.png`, marche 0 1 2 1) puis « NOW LOADING... » et un curseur jaune qui clignote. Un pixel du sprite ou de la police = 4 px.

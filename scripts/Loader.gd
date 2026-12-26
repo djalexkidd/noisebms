@@ -13,27 +13,28 @@ const MUSIC_SELECT_SCENE = "res://scenes/menu/music_select.tscn"
 
 const SONG_CACHE_PATH = "user://song_catalog.json"
 # Bump when selection metadata or module chart generation changes.
-const SONG_CACHE_VERSION = 7
+const SONG_CACHE_VERSION = 8
 
 # Chart files of the music select
 const SONG_EXTENSIONS = ["qua", Modchart.EXTENSION] + ModModule.EXTENSIONS + BmsChart.EXTENSIONS
 
 # Cache only selection metadata, never chart notes or module audio.
+# "files": chart file -> {"stamp", "charts"}, only the new and changed files are analysed again.
+# The best scores do not depend on it, they are kept by path and difficulty name.
 func get_song_catalog(force_refresh: bool = false) -> Array:
-	if not force_refresh and FileAccess.file_exists(SONG_CACHE_PATH):
-		var cache = load_json_file(SONG_CACHE_PATH)
-		if cache.get("version") == SONG_CACHE_VERSION and cache.get("songs") is Array:
-			var songs: Array = cache["songs"]
-			if not songs.is_empty() and songs.all(is_song_metadata):
-				return songs
+	var cache = load_song_cache()
+	var known: Dictionary = cache.get("files", {})
+	if not force_refresh and not cache.get("stale", false):
+		var cached_songs = catalog_songs(known)
+		if not cached_songs.is_empty():
+			return cached_songs
 
-	var songs: Array = []
+	var files := {}
 	DirAccess.make_dir_recursive_absolute("user://songs")
 	await get_tree().process_frame
 	var batch_start = Time.get_ticks_msec()
 	for song_path in get_all_files("user://songs"):
-		var extension = song_path.get_extension().to_lower()
-		if extension not in SONG_EXTENSIONS:
+		if song_path.get_extension().to_lower() not in SONG_EXTENSIONS:
 			continue
 		# Let the loading message render and keep the menu responsive.
 		if Time.get_ticks_msec() - batch_start >= 8:
@@ -42,77 +43,112 @@ func get_song_catalog(force_refresh: bool = false) -> Array:
 		# A modchart gives the chart it plays, its script is not run here
 		var chart_path = song_path
 		var header = {}
+		var stamp = file_stamp(song_path)
 		if Modchart.is_modchart(song_path):
 			header = Modchart.read_header(song_path)
 			if header.is_empty():
 				continue
 			chart_path = header["chart"]
-			extension = chart_path.get_extension().to_lower()
-		var first = songs.size()
-		if extension == "qua":
-			var chart = QuaChart.load_file(chart_path)
-			if chart == null:
-				continue
-			var entry = {
-				"path": song_path,
-				"Title": chart.title if chart.title != "" else chart_path.get_file().get_basename(),
-				"Artist": chart.artist,
-				"Difficulty": chart.level,
-				"DifficultyName": chart.difficultyName,
-				"Notes": note_count(chart.noteArray), "Style": "SP",
-			}
-			if is_song_metadata(entry):
-				songs.append(entry)
-		elif BmsChart.is_bms(chart_path):
-			# The first #RANDOM branches, the play takes random ones
-			var bms = BmsChart.load_file(chart_path, false)
-			if bms == null:
-				continue
-			var entry = {
-				"path": song_path,
-				"Title": bms.title if bms.title != "" else chart_path.get_file().get_basename(),
-				"Artist": bms.artist,
-				"Difficulty": bms.level,
-				"DifficultyName": bms.difficultyName,
-				"Notes": note_count(bms.noteArray), "Style": "DP" if bms.double else "SP",
-			}
-			if is_song_metadata(entry):
-				songs.append(entry)
-		else:
-			var module = ModModule.load_file(chart_path, false)
-			if module == null:
-				continue
-			var title = module.title if module.title != "" else chart_path.get_file().get_basename()
-			# A module makes its single play and double play charts
-			for style in ["SP", "DP"]:
-				for difficulty_name in ModChart.DIFFICULTIES:
-					var chart = ModChart.new(module, difficulty_name, 7, style == "DP")
-					songs.append({
-						"path": song_path, "Title": title, "Artist": module.formatName,
-						"Difficulty": chart.level, "DifficultyName": difficulty_name,
-						"Notes": note_count(chart.noteArray), "Style": style,
-					})
-		if not header.is_empty():
-			# A modchart of a module plays one of its single play difficulties
-			if ModModule.is_module(chart_path):
-				var difficulty_name = header["difficulty"] if header["difficulty"] in ModChart.DIFFICULTIES else "Another"
-				songs = songs.slice(0, first) + songs.slice(first).filter(func(song): return song["Style"] == "SP" and song["DifficultyName"] == difficulty_name)
-			for song in songs.slice(first):
-				if header["title"] != "":
-					song["Title"] = header["title"]
+			stamp += "/" + file_stamp(chart_path)
+		var entry = known.get(song_path)
+		if not is_cache_entry(entry) or entry["stamp"] != stamp:
+			entry = {"stamp": stamp, "charts": analyse_song(song_path, chart_path, header)}
+		files[song_path] = entry
 
+	save_song_cache({"version": SONG_CACHE_VERSION, "stale": false, "files": files})
+	return catalog_songs(files)
+
+# The next music select looks for the new and changed songs (a song was downloaded or edited)
+func clear_song_catalog() -> void:
+	var cache = load_song_cache()
+	if not cache.is_empty():
+		cache["stale"] = true
+		save_song_cache(cache)
+
+# Empty when the cache is missing, broken or from another version
+func load_song_cache() -> Dictionary:
+	if not FileAccess.file_exists(SONG_CACHE_PATH):
+		return {}
+	var cache = load_json_file(SONG_CACHE_PATH)
+	return cache if cache.get("version") == SONG_CACHE_VERSION and cache.get("files") is Dictionary else {}
+
+func save_song_cache(cache: Dictionary) -> void:
 	var file = FileAccess.open(SONG_CACHE_PATH, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"version": SONG_CACHE_VERSION, "songs": songs}))
+		file.store_string(JSON.stringify(cache))
 		file.close()
 	else:
 		push_warning("Could not save song catalog: %s" % FileAccess.get_open_error())
+
+# All the charts of the cached files, empty when an entry is broken
+func catalog_songs(files: Dictionary) -> Array:
+	var songs: Array = []
+	for entry in files.values():
+		if not is_cache_entry(entry):
+			return []
+		songs.append_array(entry["charts"])
 	return songs
 
-# The next music select scans the songs again (a song was downloaded)
-func clear_song_catalog() -> void:
-	if FileAccess.file_exists(SONG_CACHE_PATH):
-		DirAccess.remove_absolute(SONG_CACHE_PATH)
+# A file without a playable chart is kept with no charts, it is not read again
+func is_cache_entry(entry: Variant) -> bool:
+	return entry is Dictionary and entry.get("stamp") is String \
+		and entry.get("charts") is Array and entry["charts"].all(is_song_metadata)
+
+# Changes with the content of a file, without reading it
+func file_stamp(path: String) -> String:
+	return "%d:%d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+
+# Selection metadata of each chart of a file, empty when it is not playable
+func analyse_song(song_path: String, chart_path: String, header: Dictionary) -> Array:
+	var songs: Array = []
+	if chart_path.get_extension().to_lower() == "qua":
+		var chart = QuaChart.load_file(chart_path)
+		if chart == null:
+			return []
+		songs.append({
+			"path": song_path,
+			"Title": chart.title if chart.title != "" else chart_path.get_file().get_basename(),
+			"Artist": chart.artist,
+			"Difficulty": chart.level,
+			"DifficultyName": chart.difficultyName,
+			"Notes": note_count(chart.noteArray), "Style": "SP",
+		})
+	elif BmsChart.is_bms(chart_path):
+		# The first #RANDOM branches, the play takes random ones
+		var bms = BmsChart.load_file(chart_path, false)
+		if bms == null:
+			return []
+		songs.append({
+			"path": song_path,
+			"Title": bms.title if bms.title != "" else chart_path.get_file().get_basename(),
+			"Artist": bms.artist,
+			"Difficulty": bms.level,
+			"DifficultyName": bms.difficultyName,
+			"Notes": note_count(bms.noteArray), "Style": "DP" if bms.double else "SP",
+		})
+	else:
+		var module = ModModule.load_file(chart_path, false)
+		if module == null:
+			return []
+		var title = module.title if module.title != "" else chart_path.get_file().get_basename()
+		# A module makes its single play and double play charts
+		for style in ["SP", "DP"]:
+			for difficulty_name in ModChart.DIFFICULTIES:
+				var chart = ModChart.new(module, difficulty_name, 7, style == "DP")
+				songs.append({
+					"path": song_path, "Title": title, "Artist": module.formatName,
+					"Difficulty": chart.level, "DifficultyName": difficulty_name,
+					"Notes": note_count(chart.noteArray), "Style": style,
+				})
+	if not header.is_empty():
+		# A modchart of a module plays one of its single play difficulties
+		if ModModule.is_module(chart_path):
+			var difficulty_name = header["difficulty"] if header["difficulty"] in ModChart.DIFFICULTIES else "Another"
+			songs = songs.filter(func(song): return song["Style"] == "SP" and song["DifficultyName"] == difficulty_name)
+		if header["title"] != "":
+			for song in songs:
+				song["Title"] = header["title"]
+	return songs.filter(is_song_metadata)
 
 # Scene after a game that could not start
 func back_scene() -> String:
