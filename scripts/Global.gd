@@ -321,6 +321,8 @@ func can_auto_play() -> bool:
 	return not Arcade.active and not Netplay.active
 
 func is_auto_play(player: int) -> bool:
+	if Loader.demo:
+		return true
 	return get_player_var(player, "auto_play") and can_auto_play()
 
 func has_sudden(player: int) -> bool:

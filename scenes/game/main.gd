@@ -71,10 +71,19 @@ func _ready() -> void:
 	if Modchart.is_modchart(Loader.file_path) and not await loadModchart():
 		get_tree().change_scene_to_file(Loader.back_scene())
 		return
+	# Attract mode: a black screen covers the loading instead of the DECIDE screen
+	var demo : Demo = null
+	if Loader.demo:
+		var demoLayer : CanvasLayer = CanvasLayer.new()
+		demoLayer.layer = DECIDE_LAYER
+		add_child(demoLayer)
+		demo = Demo.new()
+		demoLayer.add_child(demo)
+		playing[0].finished.connect(demo.leave)
 	# The DECIDE screen covers the loading, then shows the song and the options before the game.
 	# Not when TRAINING opens the scene again for another difficulty
 	var decide : Control = null
-	if not (Training.active and Training.reopening):
+	if not demo and not (Training.active and Training.reopening):
 		var layer : CanvasLayer = CanvasLayer.new()
 		layer.layer = DECIDE_LAYER
 		add_child(layer)
@@ -101,6 +110,12 @@ func _ready() -> void:
 			info.get("artist", ""), Loader.chart_difficulty, info.get("level", 0))
 	if Training.active:
 		setupTraining(decide)
+	if demo:
+		# The song could not be loaded (deleted since the cache...)
+		if playing[0].endPos <= 0.0:
+			demo.leave()
+		else:
+			demo.reveal()
 
 # Run the script of a modchart once the player accepted it, false to go back
 func loadModchart() -> bool:
@@ -142,7 +157,7 @@ func _process(_delta : float) -> void:
 		self_modulate.a = 1.0 - clampf(modchart.value("nodeck"), 0.0, 1.0)
 		$Title.modulate.a = self_modulate.a
 	# The effector can be changed while playing, by either player
-	if Effector.update_button(playing.map(func(field : Playfield) -> String: return field.prefix + "effect")):
+	if not Loader.demo and Effector.update_button(playing.map(func(field : Playfield) -> String: return field.prefix + "effect")):
 		showEffector()
 
 # The effector name takes the place of the title for a moment

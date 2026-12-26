@@ -2,6 +2,7 @@ extends Control
 
 # Title screen, the first scene: the noiseBMS logo over the scrolling grid and PRESS START BUTTON.
 # START, a white key, Enter or a click opens the main menu; Esc quits (not on the web).
+# Nothing pressed for DEMO_DELAY: the screen fades to black and the attract mode plays a random song (see Demo).
 
 const LOGO_FONT = preload("res://assets/font/ABSTRACT.TTF")
 const TITLE_FONT = preload("res://assets/font/04B_20__.TTF")
@@ -19,10 +20,17 @@ const LOGO_SIZE = 52
 const INTRO_TIME = 0.6
 const LEAVE_TIME = 0.35
 const SOUND_VOLUME_DB = -10.0
+const DEMO_DELAY = 10.0
+const DEMO_FADE_TIME = 1.0
 
 # 0 -> 1 while the logo comes in, the red copy slides into place
 var intro = 0.0
 var leaving = false
+# Seconds since the last press, and whether a song was found for the attract mode
+var idle = 0.0
+var demo_ready = false
+# Opacity of the black screen when coming back from the attract mode
+var fade_in = 0.0
 var decide_sound: AudioStreamPlayer
 
 # The logo centered on `center`, shared with the welcome screen
@@ -39,13 +47,19 @@ static func draw_logo(canvas: CanvasItem, center: Vector2, font_size: int, max_w
 	canvas.draw_string(LOGO_FONT, at, LOGO_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, alpha))
 
 func _ready() -> void:
+	# Back from the attract mode, its song is not a choice of the player
+	if Loader.demo:
+		Loader.demo = false
+		forget_demo_song()
+		fade_in = 1.0
+		create_tween().tween_property(self, "fade_in", 0.0, INTRO_TIME)
 	decide_sound = AudioStreamPlayer.new()
 	decide_sound.stream = preload("res://assets/music_select/decide.wav")
 	decide_sound.volume_db = SOUND_VOLUME_DB
 	add_child(decide_sound)
 	create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(self, "intro", 1.0, INTRO_TIME)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	queue_redraw()
 	if leaving:
 		return
@@ -54,6 +68,35 @@ func _process(_delta: float) -> void:
 			if Input.is_action_just_pressed("p%d_%s" % [player, action]):
 				start()
 				return
+	update_demo(delta)
+
+# Attract mode: a press during the fade to black cancels it
+func update_demo(delta: float) -> void:
+	idle += delta
+	if idle >= DEMO_DELAY and not demo_ready:
+		demo_ready = Demo.choose_song()
+		# No song or no cache: try again later
+		if not demo_ready:
+			idle = 0.0
+	if idle >= DEMO_DELAY + DEMO_FADE_TIME:
+		leaving = true
+		Loader.demo = true
+		get_tree().change_scene_to_file("res://scenes/game/main.tscn")
+
+func stop_waiting() -> void:
+	idle = 0.0
+	if demo_ready:
+		demo_ready = false
+		forget_demo_song()
+
+func forget_demo_song() -> void:
+	Loader.file_path = ""
+	Loader.chart_difficulty = ""
+
+# Not the axes: an analog turntable at rest can send small moves
+func _input(event: InputEvent) -> void:
+	if not leaving and event.is_pressed() and not event is InputEventJoypadMotion:
+		stop_waiting()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if leaving:
@@ -68,6 +111,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_tree().quit()
 
 func start() -> void:
+	stop_waiting()
 	leaving = true
 	decide_sound.play()
 	var tween = create_tween()
@@ -99,3 +143,8 @@ func _draw() -> void:
 		draw_text(Vector2(center_x, size.y * 0.5 + 150), "PRESS START BUTTON", 28, YELLOW, 6)
 
 	draw_text(Vector2(center_x, size.y - 28), "2024-2026 DJALEXKIDD", 12, TAG_BORDER)
+
+	# The background is drawn behind this node, the black covers it too
+	var black = maxf(fade_in, clampf((idle - DEMO_DELAY) / DEMO_FADE_TIME, 0.0, 1.0))
+	if black > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, black))

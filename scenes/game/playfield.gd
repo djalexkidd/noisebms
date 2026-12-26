@@ -411,15 +411,15 @@ func start() -> void:
 			if (noteStart > noteArray[i][0][0]):
 				noteStart = noteArray[i][0][0]
 	if (noteStart <= speed):
-		OS.alert("There is no enough space in front of note info")
+		Loader.alert("There is no enough space in front of note info")
 	for key in keycodes:
 		if key == "":
-			OS.alert("Please assign a keycode")
+			Loader.alert("Please assign a keycode")
 			break
 	if (audio == null):
-		OS.alert("Please assign a AudioStreamPlayer node")
+		Loader.alert("Please assign a AudioStreamPlayer node")
 	if (keysoundPlayer == null and get_node(audio).stream == null):
-		OS.alert("Please assign a music")
+		Loader.alert("Please assign a music")
 	for i in range(0, 8):
 		endPos = maxf(endPos, getEndPos(noteArray[i], ENDPOS_BIAS))
 	if keysoundPlayer:
@@ -531,7 +531,7 @@ func load_mp3(path):
 func loadQuaChart() -> bool:
 	var chart : QuaChart = QuaChart.load_file(chartPath)
 	if chart == null:
-		OS.alert("Invalid Quaver beatmap: " + chartPath)
+		Loader.alert("Invalid Quaver beatmap: " + chartPath)
 		get_tree().change_scene_to_file.call_deferred(Loader.back_scene())
 		return false
 	noteArray = chart.noteArray
@@ -558,7 +558,7 @@ func loadModule() -> bool:
 	if keysoundPlayer == null:
 		var module : ModModule = ModModule.load_file(chartPath)
 		if module == null:
-			OS.alert("Invalid module: " + chartPath)
+			Loader.alert("Invalid module: " + chartPath)
 			get_tree().change_scene_to_file.call_deferred(Loader.back_scene())
 			return false
 		keysoundPlayer = ModPlayer.new(module, Training.bus() if Training.active else "Master")
@@ -591,7 +591,7 @@ func loadBms() -> bool:
 	if keysoundPlayer == null:
 		var chart : BmsChart = BmsChart.load_file(chartPath)
 		if chart == null:
-			OS.alert("Invalid BMS chart: " + chartPath)
+			Loader.alert("Invalid BMS chart: " + chartPath)
 			get_tree().change_scene_to_file.call_deferred(Loader.back_scene())
 			return false
 		keysoundPlayer = BmsPlayer.new(chart, chartPath.get_base_dir(), Training.bus() if Training.active else "Master")
@@ -665,7 +665,9 @@ func _process(delta) -> void:
 	if (currentSongPos >= endPos):
 		finish(false)
 		return
-	adjustOptions(delta)
+	# START leaves the attract mode, it changes no option there
+	if not Loader.demo:
+		adjustOptions(delta)
 	speed = opt("hispeed")
 	if netplay:
 		Netplay.send_live(exScore, noteCount * 2, int(shownGauge()), combo)
@@ -716,7 +718,7 @@ func _process(delta) -> void:
 		if line.position.y >= judgeY():
 			line.queue_free()
 	# Give up by holding META (works in auto play too), at once in TRAINING
-	if Input.is_action_just_pressed(prefix + "meta"):
+	if Input.is_action_just_pressed(prefix + "meta") and not Loader.demo:
 		retireMs = Time.get_ticks_msec()
 	elif not Input.is_action_pressed(prefix + "meta"):
 		retireMs = -1
@@ -1141,6 +1143,10 @@ func finish(failed : bool) -> void:
 		judgeShown = ""
 		finished.emit()
 		return
+	# Attract mode: main.gd goes back to the title screen, nothing is saved
+	if Loader.demo:
+		finished.emit()
+		return
 	# Test of the BMS editor: back to the editor, nothing is saved
 	if Loader.editor_test:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -1424,7 +1430,7 @@ func buildLayout() -> void:
 	var keys := Rect2(keysCenter() - 3.5 * KEY_WIDTH, 0, 7 * KEY_WIDTH, 0)
 	var get_ready := makeLabel(self, "getready", "Get Ready !", 24, Color.WHITE, Rect2(keys.position.x, 240, keys.size.x, 37), HORIZONTAL_ALIGNMENT_CENTER)
 	get_ready.visible = active
-	var autoplay_label := makeLabel(self, "isautoplay", "AUTO PLAY", 16, LABEL_COLOR, Rect2(keys.position.x, 16, keys.size.x, 24), HORIZONTAL_ALIGNMENT_CENTER)
+	var autoplay_label := makeLabel(self, "isautoplay", "DEMO" if Loader.demo else "AUTO PLAY", 16, LABEL_COLOR, Rect2(keys.position.x, 16, keys.size.x, 24), HORIZONTAL_ALIGNMENT_CENTER)
 	autoplay_label.visible = false
 
 # Centre of the 7 key lanes, the judgement is shown there

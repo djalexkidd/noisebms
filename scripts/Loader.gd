@@ -7,6 +7,8 @@ var chart_difficulty = ""
 var difficulty_slot = 0
 # The chart is tested from the BMS editor: the game goes back to the editor
 var editor_test = false
+# Attract mode of the title screen: the game plays alone (see Demo), nothing is saved
+var demo = false
 
 const EDITOR_SCENE = "res://scenes/editor/editor.tscn"
 const MUSIC_SELECT_SCENE = "res://scenes/menu/music_select.tscn"
@@ -152,7 +154,16 @@ func analyse_song(song_path: String, chart_path: String, header: Dictionary) -> 
 
 # Scene after a game that could not start
 func back_scene() -> String:
+	if demo:
+		return Demo.TITLE_SCENE
 	return EDITOR_SCENE if editor_test else MUSIC_SELECT_SCENE
+
+# Error of a game that could not start, the attract mode has nobody to close a dialog
+func alert(message: String) -> void:
+	if demo:
+		push_warning(message)
+	else:
+		OS.alert(message)
 
 # Orders the difficulties of a song when their levels are equal
 func note_count(lanes: Array) -> int:

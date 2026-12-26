@@ -70,6 +70,7 @@ scenes/
   game/playfield.gd/.tscn Un terrain (class_name Playfield) : chart, notes, jugement, layout (lanes, touches, jauge, HUD) ; le côté non joué reste affiché, vide et assombri
   game/note.gd           Une note (normale ou longue) qui descend
   game/decide.gd         Écran DECIDE (titre, difficulté, GAME OPTION des joueurs) posé par main.gd avant la partie
+  game/demo.gd           Attract mode de l'écran titre (class_name Demo), posé par main.gd par-dessus la partie
   game/stage_failed.gd   Écran STAGE FAILED (class_name StageFailed) : portes qui se ferment, puis fondu au noir (voir plus bas)
   game/copper_bars.gd    Copper bars entre les terrains pour un module (.mod, .xm), posées par main.gd derrière les terrains, hors TRAINING, si `Global.copper_bars` (VIDEO SETTINGS). Chaque canal a une barre avec la rampe de 20 lignes de KAOS. En NOISEBMS, sa largeur suit le niveau sonore en dB avec lissage. En KAOS, le 3ᵉ octet non nul d’une cellule MOD (instrument ou effet en XM) étire la barre au tick 0. Elle se rétracte en 24 pas à 50 Hz
   game/mod_field.gd      Lanes, notes et ligne de jugement déformées par un modchart (class_name ModField) ; modchart_warning.gd : accord du joueur avant d'exécuter le script
@@ -143,6 +144,7 @@ Touche EFFECT comme sur IIDX, dans la sélection et en jeu (`main.gd`, l'un ou l
 
 ### Écran titre (`title_screen.gd`)
 Première scène (`scenes/menu/title_screen.tscn`, grille animée derrière) : le logo dans une bande sombre bordée d'orange, PRESS START BUTTON qui clignote, crédits en bas (sans la version de Godot). START, une touche blanche, Entrée, Espace ou un clic ouvrent le menu principal ; Échap quitte (rien en web).
+- **Attract mode** (`scenes/game/demo.gd`, class_name Demo) : après `DEMO_DELAY` (10 s) sans appui, fondu au noir (un appui l'annule) puis une musique au hasard du cache (`Demo.choose_song()`, SP, sans modchart ; rien sans cache ou sans musique) est jouée en AUTO PLAY dans `main.tscn` avec `Loader.demo`. DEMO remplace AUTO PLAY, pas d'écran DECIDE, options et effector bloqués, rien n'est enregistré, les erreurs vont dans la console (`Loader.alert()`). PRESS START BUTTON clignote en bas ; START, une touche blanche, Entrée, Espace, Échap, un clic ou la fin de la musique ramènent à l'écran titre, qui remet `Loader.demo` à faux.
 - Logo comme l'ancien logo de TrackerMania : NOISEBMS en blanc, police `ABSTRACT.TTF`, avec une copie rouge décalée de (-3, +3) px pour une taille de 32 (`LOGO_SHADOW`). `draw_logo()` est statique (réduit la taille pour tenir dans `max_width`) : l'écran de bienvenue s'en sert aussi.
 
 ### Menu principal (`main_menu.gd`)
