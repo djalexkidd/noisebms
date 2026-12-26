@@ -39,6 +39,9 @@ static func current_stage_name() -> String:
 
 # The difficulties of a song share its folder (.qua, BMS), a module gives all its difficulties itself
 static func song_key(path: String) -> String:
+	# The modcharts of a folder are another song than its charts
+	if Modchart.is_modchart(path):
+		return path.get_base_dir() + "/*." + Modchart.EXTENSION
 	return path if ModModule.is_module(path) else path.get_base_dir()
 
 static func is_played(path: String) -> bool:

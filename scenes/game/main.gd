@@ -18,6 +18,7 @@ const DECIDE_LAYER : int = 10
 const TRAINING_PANEL : GDScript = preload("res://scripts/training/training_panel.gd")
 const TRAINING_RECT : Rect2 = Rect2(442, 6, 396, 488)
 const TRAINING_REPEAT_DELAY : float = 1.0
+const MODCHART_WARNING : GDScript = preload("res://scenes/game/modchart_warning.gd")
 const COPPER_BARS : GDScript = preload("res://scenes/game/copper_bars.gd")
 
 var playersDone : int = 0
@@ -28,6 +29,7 @@ var songTitle : String = ""
 @onready var titleColor : Color = $Title.get_theme_color("font_color")
 var effectorTimer : SceneTreeTimer
 var trainingPanel : Control = null
+var modchart : Modchart = null
 var repeatTimer : Timer = null
 
 func _ready() -> void:
@@ -48,6 +50,9 @@ func _ready() -> void:
 		# In netplay the live ranking takes the place of the empty side, which is hidden
 		elif netplay:
 			field.hide()
+		# A modchart needs the room of the empty side
+		elif Modchart.is_modchart(Loader.file_path):
+			field.hide()
 		# The PACEMAKER graph of a player alone takes the place of the empty side, like on IIDX (not in TRAINING)
 		elif not versus and not Training.active and Global.get_player_var(solo, "pacemaker") != 0:
 			field.hide()
@@ -63,6 +68,9 @@ func _ready() -> void:
 		scoreboard.position = Vector2($P2.position.x, 0)
 		scoreboard.size = Vector2(Playfield.PLAYFIELD_WIDTH, 540)
 		add_child(scoreboard)
+	if Modchart.is_modchart(Loader.file_path) and not await loadModchart():
+		get_tree().change_scene_to_file(Loader.back_scene())
+		return
 	# The DECIDE screen covers the loading, then shows the song and the options before the game.
 	# Not when TRAINING opens the scene again for another difficulty
 	var decide : Control = null
@@ -76,6 +84,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	for field in playing:
 		field.decide = decide
+		field.modchart = modchart
 		field.start()
 	# Copper bars between the playfields for a module (VIDEO SETTINGS), behind the playfields.
 	# Not in TRAINING, its panel takes the middle
@@ -93,11 +102,45 @@ func _ready() -> void:
 	if Training.active:
 		setupTraining(decide)
 
+# Run the script of a modchart once the player accepted it, false to go back
+func loadModchart() -> bool:
+	if not Modchart.is_trusted(Loader.file_path):
+		var layer : CanvasLayer = CanvasLayer.new()
+		layer.layer = DECIDE_LAYER
+		add_child(layer)
+		var warning : Control = MODCHART_WARNING.new()
+		warning.fileName = Loader.file_path.trim_prefix("user://songs/")
+		warning.notice = Modchart.read_header(Loader.file_path).get("warning", "")
+		layer.add_child(warning)
+		var accepted : bool = await warning.answered
+		layer.queue_free()
+		if not accepted:
+			return false
+		Modchart.trust(Loader.file_path)
+	modchart = Modchart.load_file(Loader.file_path)
+	if modchart == null:
+		OS.alert("Error in the modchart (see the console): " + Loader.file_path)
+		return false
+	modchart.stage = Node2D.new()
+	modchart.stage.name = "Stage"
+	add_child(modchart.stage)
+	move_child(modchart.stage, 0)
+	var screen : ModScreen = ModScreen.new()
+	screen.modchart = modchart
+	add_child(screen)
+	return true
+
 func _exit_tree() -> void:
 	Global.set_game_loop(false)
 
 func _process(_delta : float) -> void:
 	queue_redraw()
+	if modchart and modchart.ready:
+		modchart.time = playing[0].currentSongPos - QuaChart.LEAD_IN
+		modchart.update(modchart.beatAt(playing[0].currentSongPos))
+		# The plate in the middle goes with the decks
+		self_modulate.a = 1.0 - clampf(modchart.value("nodeck"), 0.0, 1.0)
+		$Title.modulate.a = self_modulate.a
 	# The effector can be changed while playing, by either player
 	if Effector.update_button(playing.map(func(field : Playfield) -> String: return field.prefix + "effect")):
 		showEffector()

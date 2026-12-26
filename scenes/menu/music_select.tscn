@@ -427,6 +427,21 @@ visible = false
 layout_mode = 2
 theme_override_constants/separation = 0
 
+[node name="MODCHART" type="VBoxContainer" parent="SongWheel/Categories" unique_id=1483920571]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Category" parent="SongWheel/Categories/MODCHART" unique_id=1483920572 instance=ExtResource("3_ojufb")]
+layout_mode = 2
+category_name = "MODCHART"
+category_texture = ExtResource("22_file_type")
+
+[node name="MusicList" type="VBoxContainer" parent="SongWheel/Categories/MODCHART" unique_id=1483920573]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 0
+
 [node name="BottomBar" type="Control" parent="." unique_id=533358567]
 layout_mode = 1
 anchors_preset = 12

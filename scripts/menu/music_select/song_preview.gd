@@ -116,7 +116,7 @@ func _exit_tree() -> void:
 
 # Runs in a thread, the player is not in the tree yet
 func load_preview(job: Dictionary) -> void:
-	var file: String = job.path
+	var file: String = Modchart.chart_path(job.path)
 	var dir = file.get_base_dir()
 	if file.get_extension().to_lower() == "qua":
 		var chart = QuaChart.load_file(file)

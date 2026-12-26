@@ -87,6 +87,8 @@ var vsync = true
 # Copper bars between the playfields while a module plays (VIDEO SETTINGS)
 var copper_bars = true
 var copper_bars_type = "NOISEBMS"
+# Songs with a modchart in the music select (EXPERIMENTAL)
+var enable_modcharts = false
 # Volume of the Master bus, in percent
 var master_volume = 100
 # The welcome screen shows once, on the first start
@@ -100,6 +102,7 @@ const SETTING_DEFAULTS = {
 	"vsync": true,
 	"copper_bars": true,
 	"copper_bars_type": "NOISEBMS",
+	"enable_modcharts": false,
 	"show_timing": false,
 	"show_fps": false,
 	"master_volume": 100,

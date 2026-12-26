@@ -13,10 +13,10 @@ const MUSIC_SELECT_SCENE = "res://scenes/menu/music_select.tscn"
 
 const SONG_CACHE_PATH = "user://song_catalog.json"
 # Bump when selection metadata or module chart generation changes.
-const SONG_CACHE_VERSION = 6
+const SONG_CACHE_VERSION = 7
 
 # Chart files of the music select
-const SONG_EXTENSIONS = ["qua"] + ModModule.EXTENSIONS + BmsChart.EXTENSIONS
+const SONG_EXTENSIONS = ["qua", Modchart.EXTENSION] + ModModule.EXTENSIONS + BmsChart.EXTENSIONS
 
 # Cache only selection metadata, never chart notes or module audio.
 func get_song_catalog(force_refresh: bool = false) -> Array:
@@ -39,13 +39,23 @@ func get_song_catalog(force_refresh: bool = false) -> Array:
 		if Time.get_ticks_msec() - batch_start >= 8:
 			await get_tree().process_frame
 			batch_start = Time.get_ticks_msec()
+		# A modchart gives the chart it plays, its script is not run here
+		var chart_path = song_path
+		var header = {}
+		if Modchart.is_modchart(song_path):
+			header = Modchart.read_header(song_path)
+			if header.is_empty():
+				continue
+			chart_path = header["chart"]
+			extension = chart_path.get_extension().to_lower()
+		var first = songs.size()
 		if extension == "qua":
-			var chart = QuaChart.load_file(song_path)
+			var chart = QuaChart.load_file(chart_path)
 			if chart == null:
 				continue
 			var entry = {
 				"path": song_path,
-				"Title": chart.title if chart.title != "" else song_path.get_file().get_basename(),
+				"Title": chart.title if chart.title != "" else chart_path.get_file().get_basename(),
 				"Artist": chart.artist,
 				"Difficulty": chart.level,
 				"DifficultyName": chart.difficultyName,
@@ -53,14 +63,14 @@ func get_song_catalog(force_refresh: bool = false) -> Array:
 			}
 			if is_song_metadata(entry):
 				songs.append(entry)
-		elif BmsChart.is_bms(song_path):
+		elif BmsChart.is_bms(chart_path):
 			# The first #RANDOM branches, the play takes random ones
-			var bms = BmsChart.load_file(song_path, false)
+			var bms = BmsChart.load_file(chart_path, false)
 			if bms == null:
 				continue
 			var entry = {
 				"path": song_path,
-				"Title": bms.title if bms.title != "" else song_path.get_file().get_basename(),
+				"Title": bms.title if bms.title != "" else chart_path.get_file().get_basename(),
 				"Artist": bms.artist,
 				"Difficulty": bms.level,
 				"DifficultyName": bms.difficultyName,
@@ -69,10 +79,10 @@ func get_song_catalog(force_refresh: bool = false) -> Array:
 			if is_song_metadata(entry):
 				songs.append(entry)
 		else:
-			var module = ModModule.load_file(song_path, false)
+			var module = ModModule.load_file(chart_path, false)
 			if module == null:
 				continue
-			var title = module.title if module.title != "" else song_path.get_file().get_basename()
+			var title = module.title if module.title != "" else chart_path.get_file().get_basename()
 			# A module makes its single play and double play charts
 			for style in ["SP", "DP"]:
 				for difficulty_name in ModChart.DIFFICULTIES:
@@ -82,6 +92,14 @@ func get_song_catalog(force_refresh: bool = false) -> Array:
 						"Difficulty": chart.level, "DifficultyName": difficulty_name,
 						"Notes": note_count(chart.noteArray), "Style": style,
 					})
+		if not header.is_empty():
+			# A modchart of a module plays one of its single play difficulties
+			if ModModule.is_module(chart_path):
+				var difficulty_name = header["difficulty"] if header["difficulty"] in ModChart.DIFFICULTIES else "Another"
+				songs = songs.slice(0, first) + songs.slice(first).filter(func(song): return song["Style"] == "SP" and song["DifficultyName"] == difficulty_name)
+			for song in songs.slice(first):
+				if header["title"] != "":
+					song["Title"] = header["title"]
 
 	var file = FileAccess.open(SONG_CACHE_PATH, FileAccess.WRITE)
 	if file:

@@ -431,7 +431,8 @@ func song_files(path: String) -> Array:
 	if BmsChart.is_bms(path) and dir + "/" != SONGS_DIR:
 		# The keysounds can be anywhere in the folder of the chart
 		for file in Loader.get_all_files(dir):
-			if file != path and file.get_extension() != "part":
+			# Never a script
+			if file != path and file.get_extension().to_lower() not in ["part", Modchart.EXTENSION]:
 				files.append(file)
 	elif path.get_extension().to_lower() == "qua":
 		var chart = QuaChart.load_file(path)
@@ -513,7 +514,7 @@ func _transfer_begin(transfer_id: int, md5: String, files: Array) -> void:
 		return
 	var total = 0
 	for file in files:
-		if not file is Dictionary or not safe_path(str(file.get("rel", ""))):
+		if not file is Dictionary or not safe_path(str(file.get("rel", ""))) or Modchart.is_modchart(str(file["rel"])):
 			_download_failed("Invalid file in the song")
 			return
 		total += int(file.get("size", 0))

@@ -99,6 +99,8 @@ const RETIRE_HOLD_MS : int = 2000
 const RETIRE_Y : float = 200.0
 const RETIRE_SIZE : int = 22
 const RETIRE_COLOR : Color = Color(1, 0.2, 0.1)
+# Notes of a modchart are made this many times sooner
+const MOD_SPAWN : float = 2.0
 const FONT : Font = preload("res://assets/font/04B_20__.TTF")
 const NUMBER_FONT : Font = preload("res://assets/font/digitalix.ttf")
 const MEASURE_COLOR : Color = Color(0.6, 0.6, 0.65, 0.6)
@@ -293,6 +295,11 @@ var timingColor    : Color
 # Nodes made by buildLayout()
 var overlay        : Overlay
 var disc           : Sprite2D
+# Modchart played (set by main.gd before start()), its chart file, and the lanes drawn with its mods instead of the normal ones
+var modchart       : Modchart = null
+var chartPath      : String  = Loader.file_path
+var modField       : ModField = null
+var judgeLayer     : JudgeLayer = null
 # Colors of the frame chosen in the CUSTOMIZE menu (Skins.FRAMES)
 var skin           : Dictionary = Skins.frame()
 
@@ -323,6 +330,8 @@ func pairWith(other : Playfield) -> void:
 func start() -> void:
 	if not active:
 		return
+	if modchart:
+		chartPath = Modchart.chart_path(Loader.file_path)
 	AUTOPLAY = Global.is_auto_play(player)
 	AUTOSCRATCH = opt("auto_scratch")
 	speed = opt("hispeed")
@@ -334,17 +343,20 @@ func start() -> void:
 	if netplay:
 		# Same #RANDOM branches for everyone
 		seed(Netplay.room["seed"])
-	if ModModule.is_module(Loader.file_path):
+	if ModModule.is_module(chartPath):
 		if not loadModule():
 			set_process(false)
 			return
-	elif BmsChart.is_bms(Loader.file_path):
+	elif BmsChart.is_bms(chartPath):
 		if not loadBms():
 			set_process(false)
 			return
 	elif not loadQuaChart():
 		set_process(false)
 		return
+	if modchart:
+		modchart.prepare(bpms, measures)
+		addModField()
 	# Key lanes shuffled by RANDOM, the scratch lane never moves like in IIDX
 	var lanes : Array = range(7)
 	if opt("keys_mode") == 5:
@@ -447,6 +459,38 @@ func start() -> void:
 	startUsec = Time.get_ticks_usec()
 	set_process(true)
 
+# The lanes are drawn by a ModField under the keys, the notes stay there hidden to be judged
+func addModField() -> void:
+	modField = ModField.new()
+	modField.field = self
+	modField.modchart = modchart
+	modField.canCenter = not versus and partner == null
+	add_child(modField)
+	move_child(modField, overlay.get_index())
+	judgeLayer = JudgeLayer.new()
+	judgeLayer.field = self
+	add_child(judgeLayer)
+	$sublinecontainer.hide()
+	for i in range(1, 9):
+		get_node("container" + str(i)).hide()
+
+# The turntable, the keys and the HUD fade out in a modchart (nodeck), the judgement stays
+func fadeDeck(alpha : float) -> void:
+	self_modulate.a = alpha
+	for node in [overlay, disc, gaugeBar, $isautoplay]:
+		node.modulate.a = alpha
+
+# Time a note is made before its hit: the mods can show it sooner than the hi-speed
+func spawnTime() -> float:
+	return speed * MOD_SPAWN if modField else speed
+
+# The covers do not follow the mods, they are not used in a modchart
+func hasSudden() -> bool:
+	return modField == null and Global.has_sudden(player)
+
+func hasLift() -> bool:
+	return modField == null and Global.has_lift(player)
+
 # Gets the end value of the note time information.
 func getEndPos(array : Array, bias : float) -> float:
 	var result : float  = -1.0
@@ -485,16 +529,16 @@ func load_mp3(path):
 
 # Load the notes and the music of a Quaver beatmap
 func loadQuaChart() -> bool:
-	var chart : QuaChart = QuaChart.load_file(Loader.file_path)
+	var chart : QuaChart = QuaChart.load_file(chartPath)
 	if chart == null:
-		OS.alert("Invalid Quaver beatmap: " + Loader.file_path)
+		OS.alert("Invalid Quaver beatmap: " + chartPath)
 		get_tree().change_scene_to_file.call_deferred(Loader.back_scene())
 		return false
 	noteArray = chart.noteArray
 	measures = chart.measures
 	bpms = chart.bpmChanges
 	songInfo = {"title": chart.title, "artist": chart.artist, "level": chart.level}
-	var audio_path : String = Loader.file_path.get_base_dir().path_join(chart.audioFile)
+	var audio_path : String = chartPath.get_base_dir().path_join(chart.audioFile)
 	# In local versus both playfields share the same audio player, only load it once
 	if get_node(audio).stream == null:
 		# TRAINING: the bus keeps the pitch of the slowed song
@@ -512,9 +556,9 @@ func loadModule() -> bool:
 	# In local versus both playfields share the same module player, only load it once
 	keysoundPlayer = get_node(audio).get_node_or_null("ModPlayer")
 	if keysoundPlayer == null:
-		var module : ModModule = ModModule.load_file(Loader.file_path)
+		var module : ModModule = ModModule.load_file(chartPath)
 		if module == null:
-			OS.alert("Invalid module: " + Loader.file_path)
+			OS.alert("Invalid module: " + chartPath)
 			get_tree().change_scene_to_file.call_deferred(Loader.back_scene())
 			return false
 		keysoundPlayer = ModPlayer.new(module, Training.bus() if Training.active else "Master")
@@ -525,7 +569,7 @@ func loadModule() -> bool:
 	noteArray = sideLanes(chart.noteArray)
 	keysoundArray = sideLanes(chart.keysoundArray)
 	var title : String = keysoundPlayer.module.title
-	songInfo = {"title": title if title != "" else Loader.file_path.get_file().get_basename(), "artist": keysoundPlayer.module.formatName, "level": chart.level}
+	songInfo = {"title": title if title != "" else chartPath.get_file().get_basename(), "artist": keysoundPlayer.module.formatName, "level": chart.level}
 	# The lines follow the measures of the module
 	measures = keysoundPlayer.module.measures.map(func(t): return t + ModChart.LEAD_IN)
 	bpms = moduleBpms(keysoundPlayer.module)
@@ -545,12 +589,12 @@ func loadBms() -> bool:
 	# In local versus both playfields share the same player, and the same #RANDOM branches
 	keysoundPlayer = get_node(audio).get_node_or_null("BmsPlayer")
 	if keysoundPlayer == null:
-		var chart : BmsChart = BmsChart.load_file(Loader.file_path)
+		var chart : BmsChart = BmsChart.load_file(chartPath)
 		if chart == null:
-			OS.alert("Invalid BMS chart: " + Loader.file_path)
+			OS.alert("Invalid BMS chart: " + chartPath)
 			get_tree().change_scene_to_file.call_deferred(Loader.back_scene())
 			return false
-		keysoundPlayer = BmsPlayer.new(chart, Loader.file_path.get_base_dir(), Training.bus() if Training.active else "Master")
+		keysoundPlayer = BmsPlayer.new(chart, chartPath.get_base_dir(), Training.bus() if Training.active else "Master")
 		keysoundPlayer.name = "BmsPlayer"
 		get_node(audio).add_child(keysoundPlayer)
 	# The notes are changed while playing, each playfield has its copy
@@ -605,6 +649,8 @@ func songPosition() -> float:
 func _process(delta) -> void:
 	queue_redraw()
 	overlay.queue_redraw()
+	if judgeLayer:
+		judgeLayer.queue_redraw()
 	spinDisc(delta)
 	for i in range(0, 8):
 		hitFlash[i] = maxf(hitFlash[i] - delta * HIT_FLASH_DECAY, 0.0)
@@ -637,7 +683,7 @@ func _process(delta) -> void:
 			endLongnote(i, "Bad", currentSongPos - shouldPressEnd[i])
 	# Create the notes coming from the top, several at once when the hi-speed was just made faster
 	for i in range(0, 8):
-		while (noteArray[i] and noteArray[i][0][0] - speed <= currentSongPos):
+		while (noteArray[i] and noteArray[i][0][0] - spawnTime() <= currentSongPos):
 			var note : Note = noteScene.duplicate()
 			note.autoScratch = AUTOSCRATCH
 			if keysoundArray[i]:
@@ -657,7 +703,7 @@ func _process(delta) -> void:
 			container.get_child(container.get_child_count()-1).position.y = notePosition(note.hitTime)
 			queue[i].append(container.get_child(container.get_child_count()-1))
 	# Create auxiliary line
-	if (subLineArray and subLineArray[0] - speed <= currentSongPos):
+	if (subLineArray and subLineArray[0] - spawnTime() <= currentSongPos):
 		var line : Line2D = Line2D.new()
 		line.set_meta("time", subLineArray.pop_front())
 		line.width = 1
@@ -890,11 +936,11 @@ func judgeY() -> float:
 	return PERFECT_YPOS - liftHeight()
 
 func liftHeight() -> float:
-	return opt("lift_height") if Global.has_lift(player) else 0.0
+	return opt("lift_height") if hasLift() else 0.0
 
 # Height of the SUDDEN+ cover, it always leaves some of the lanes visible
 func suddenHeight() -> float:
-	if not Global.has_sudden(player) or not scorer.suddenShown:
+	if not hasSudden() or not scorer.suddenShown:
 		return 0.0
 	return minf(opt("sudden_height"), judgeY() - COVER_MIN_VISIBLE)
 
@@ -907,7 +953,7 @@ func adjustOptions(delta : float) -> void:
 	var motion : float = wrapf(analog - coverAnalog, -1.0, 1.0)
 	coverAnalog = analog
 	if Input.is_action_just_pressed(prefix + "start"):
-		if Time.get_ticks_msec() - lastStartMs <= DOUBLE_START_MS and Global.has_sudden(player):
+		if Time.get_ticks_msec() - lastStartMs <= DOUBLE_START_MS and hasSudden():
 			scorer.suddenShown = not scorer.suddenShown
 		lastStartMs = Time.get_ticks_msec()
 	adjusting = Input.is_action_pressed(prefix + "start")
@@ -925,9 +971,9 @@ func adjustOptions(delta : float) -> void:
 		move -= COVER_SPEED * delta
 	if move == 0.0:
 		return
-	if Global.has_sudden(player) and scorer.suddenShown:
+	if hasSudden() and scorer.suddenShown:
 		Global.set_player_var(player, "sudden_height", clampf(suddenHeight() + move, 0.0, judgeY() - COVER_MIN_VISIBLE))
-	elif Global.has_lift(player):
+	elif hasLift():
 		Global.set_player_var(player, "lift_height", clampf(liftHeight() - move, 0.0, LIFT_MAX))
 
 # Analog turntable: hit the scratch lane when a scratch starts or turns back, hold it while the disc keeps turning
@@ -1064,6 +1110,8 @@ func stop(clear : bool = true) -> void:
 	hitFlash.fill(0.0)
 	queue_redraw()
 	overlay.queue_redraw()
+	if judgeLayer:
+		judgeLayer.queue_redraw()
 	if not clear:
 		return
 	for i in $sublinecontainer.get_children(): i.free()
@@ -1423,7 +1471,8 @@ func drawLanes() -> void:
 	# Gap between the turntable lane and the keys
 	var gapLeft : float = 7 * KEY_WIDTH if mirrored else SCRATCH_WIDTH
 	draw_rect(Rect2(gapLeft, 0, SCRATCH_GAP, PERFECT_YPOS), skin["lane_gap"])
-	for i in range(8):
+	# The lanes of a modchart are drawn by the ModField and leave this place empty
+	for i in range(0 if modField else 8):
 		var left : float = laneLeft[i]
 		var right : float = left + laneWidth[i]
 		if i < 7 and i % 2 == 1:
@@ -1620,12 +1669,19 @@ func drawJudge(canvas : CanvasItem) -> void:
 	var origin := Vector2(-width / 2.0, JUDGE_SIZE / 2.0)
 	# The judgement goes up with the LIFT
 	var judgeTop : float = JUDGE_Y - liftHeight()
-	canvas.draw_set_transform(Vector2(keysCenter(), judgeTop), 0.0, Vector2(zoom, zoom))
+	var center : float = keysCenter()
+	# or with the field of a modchart
+	if modField:
+		var at : Vector2 = modField.fieldPoint(Vector2(center, judgeTop))
+		# Kept on the screen when the field is zoomed
+		center = clampf(at.x, 200.0 - position.x, 1080.0 - position.x)
+		judgeTop = clampf(at.y, 60.0, 660.0)
+	canvas.draw_set_transform(Vector2(center, judgeTop), 0.0, Vector2(zoom, zoom))
 	canvas.draw_string_outline(FONT, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, JUDGE_SIZE, 8, Color.BLACK)
 	canvas.draw_string(FONT, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, JUDGE_SIZE, color)
 	canvas.draw_set_transform(Vector2.ZERO)
 	if timingText != "":
-		var timing := Vector2(keysCenter() - 100, judgeTop + JUDGE_SIZE / 2.0 + 22)
+		var timing := Vector2(center - 100, judgeTop + JUDGE_SIZE / 2.0 + 22)
 		canvas.draw_string_outline(FONT, timing, timingText, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 4, Color.BLACK)
 		canvas.draw_string(FONT, timing, timingText, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, timingColor)
 
@@ -1687,9 +1743,9 @@ func drawCovers(canvas : CanvasItem) -> void:
 	# Like on IIDX: the hi-speed, the green number (time a note is visible) and the white numbers (covers in 1/1000 of the lanes)
 	var green : int = roundi((judgeY() - sudden) / scrollSpeed() * GREEN_PER_SECOND)
 	var white : String = ""
-	if Global.has_sudden(player):
+	if hasSudden():
 		white += "SUD+ %d  " % roundi(sudden / PERFECT_YPOS * 1000.0)
-	if Global.has_lift(player):
+	if hasLift():
 		white += "LIFT %d" % roundi(lift / PERFECT_YPOS * 1000.0)
 	var top : float = maxf(sudden - 46.0, 6.0)
 	var box := Rect2(keysCenter() - 3.5 * KEY_WIDTH + 4, top, 7 * KEY_WIDTH - 8, 40)
@@ -1817,8 +1873,18 @@ class Overlay extends Node2D:
 		if field.active:
 			field.drawHud(self)
 			# The 1P side of a double play shows the graph of both sides, no graph in local versus
-			if field.scorer == field and not field.versus and not Training.active and field.noteCount > 0 and field.opt("pacemaker") != 0:
+			if field.scorer == field and not field.versus and not Training.active and field.modField == null and field.noteCount > 0 and field.opt("pacemaker") != 0:
 				field.drawPacemaker(self)
+		if field.modField:
+			return
 		field.drawBursts(self)
+		field.drawJudge(self)
+		field.drawRetire(self)
+
+# The judgement of a modchart, which stays when the deck fades out
+class JudgeLayer extends Node2D:
+	var field : Playfield
+
+	func _draw() -> void:
 		field.drawJudge(self)
 		field.drawRetire(self)

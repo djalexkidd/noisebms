@@ -70,6 +70,9 @@ var categories = [
 		{"name": "2P DJ NAME", "type": "name", "player": 2, "desc": "6 letters, chosen with the turntable."},
 	]},
 	{"title": ["CONTROLLER", "SET UP"], "icon": "controller", "controller": true, "desc": "Test and remap the keys of the controllers."},
+	{"title": ["EXPERIMENTAL"], "icon": "experimental", "desc": "Unfinished features, they may change or have bugs.", "items": [
+		{"name": "ENABLE MODCHARTS", "var": "enable_modcharts", "type": "bool", "desc": "Show the charts with visual effects (.GD) in the music select. They are scripts, only play the ones you trust."},
+	]},
 ]
 
 var level = Level.CATEGORIES
@@ -642,6 +645,14 @@ func draw_icon(icon: String, center: Vector2, icon_color: Color) -> void:
 			for key in 7:
 				var top = -16.0 if key % 2 == 1 else -2.0
 				draw_rect(Rect2(center + Vector2(4 + key * 5.5, top), Vector2(5, 14)), icon_color)
+		"experimental":
+			# Flask with bubbles
+			draw_polyline([center + Vector2(-9, -28), center + Vector2(-9, -8), center + Vector2(-30, 26), center + Vector2(30, 26),
+				center + Vector2(9, -8), center + Vector2(9, -28)], icon_color, 5.0)
+			draw_rect(Rect2(center + Vector2(-15, -31), Vector2(30, 5)), icon_color)
+			draw_colored_polygon([center + Vector2(-14, 8), center + Vector2(14, 8), center + Vector2(23, 22), center + Vector2(-23, 22)], Color(icon_color, icon_color.a * 0.5))
+			draw_circle(center + Vector2(-2, 0), 3, icon_color)
+			draw_circle(center + Vector2(4, -9), 2, icon_color)
 
 func draw_panel() -> void:
 	var top = body_top()

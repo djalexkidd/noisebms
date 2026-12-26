@@ -109,6 +109,9 @@ func load_and_add_songs():
 		# Arcade: a song is played once, whatever its difficulty
 		if Arcade.active and Arcade.is_played(song["path"]):
 			continue
+		# Modcharts are an option. None in TRAINING, nor in netplay where the script would have to be sent
+		if Modchart.is_modchart(song["path"]) and (not Global.enable_modcharts or Training.active or Netplay.active):
+			continue
 		# The charts of a folder are the difficulties of one song, a module makes its own
 		var key = Arcade.song_key(song["path"])
 		if not groups.has(key):
@@ -136,7 +139,9 @@ func add_song_entry(group: Array):
 	var file_path: String = charts[0]["path"]
 
 	var file_type = "QUAVER"
-	if ModModule.is_module(file_path):
+	if Modchart.is_modchart(file_path):
+		file_type = "MODCHART"
+	elif ModModule.is_module(file_path):
 		file_type = "MODULE"
 	elif BmsChart.is_bms(file_path):
 		file_type = "BMS"
