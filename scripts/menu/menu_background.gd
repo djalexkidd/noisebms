@@ -544,6 +544,9 @@ static func draw_cells(canvas: CanvasItem, view: CubeView, normal: Vector3, u: V
 			if shown.is_empty():
 				continue
 			points = shown[0]
+			# A cell cut to a sliver at the border cannot be drawn
+			if Geometry2D.triangulate_polygon(points).is_empty():
+				continue
 			var pulse := 0.6 + 0.4 * sin(time * 1.3 + hash_ % 100)
 			var alpha := 0.35 * pulse * view.fade(depth)
 			canvas.draw_colored_polygon(points, Color(Skins.DARK_ORANGE.lerp(ORANGE, 0.4), alpha))

@@ -28,21 +28,21 @@ static var last_measure := 0
 static var speed_index := 0
 static var repeat := false
 # The game scene is opened again for another mode or difficulty: no DECIDE screen
-static var reload := false
+static var reopening := false
 
 static func start() -> void:
 	active = true
-	reload = false
+	reopening = false
 
 static func stop() -> void:
 	active = false
-	reload = false
+	reopening = false
 	set_bus_rate(1.0)
 
 # A song is chosen in the music select
 static func choose_song(song_charts: Array, path: String) -> void:
 	charts = song_charts.duplicate()
-	reload = false
+	reopening = false
 	if Global.p1_joined != Global.p2_joined:
 		player = 1 if Global.p1_joined else 2
 	var key = Arcade.song_key(path)

@@ -66,7 +66,7 @@ func _ready() -> void:
 	# The DECIDE screen covers the loading, then shows the song and the options before the game.
 	# Not when TRAINING opens the scene again for another difficulty
 	var decide : Control = null
-	if not (Training.active and Training.reload):
+	if not (Training.active and Training.reopening):
 		var layer : CanvasLayer = CanvasLayer.new()
 		layer.layer = DECIDE_LAYER
 		add_child(layer)
@@ -155,7 +155,7 @@ func playerFinished() -> void:
 
 # TRAINING: the panel chooses the section, the playfields play it, then the panel comes back (or the section again)
 func setupTraining(decide : Control) -> void:
-	Training.reload = false
+	Training.reopening = false
 	# The chart could not be loaded, the scene is leaving
 	if playing.is_empty() or playing[0].trainingNotes.is_empty():
 		return

@@ -285,7 +285,7 @@ func change_difficulty(direction: int) -> void:
 
 # The game scene is opened again for the new players or chart, without the DECIDE screen
 func reload() -> void:
-	Training.reload = true
+	Training.reopening = true
 	enabled = false
 	scroll_sound.play()
 	get_tree().change_scene_to_file.call_deferred("res://scenes/game/main.tscn")
