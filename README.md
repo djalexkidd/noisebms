@@ -28,12 +28,18 @@ Le jeu est en cours de développement.
 - [ ] Téléchargement de contenu crée par la communauté
 - [x] Lecture directe des beatmaps Quaver (.qua)
 - [x] Lecture directe des BMS (.bms, .bme, .bml) et bmson avec keysounds (SP 5 et 7 touches, DP)
+- [x] Vidéos (FMV) entre les terrains
 - [x] Modules Amiga jouables directement avec keysounds
 
 ## Bibliothèque musicale
 La sélection conserve les métadonnées des beatmaps Quaver, des BMS et des modules Amiga dans `user://song_catalog.json`. Une analyse est lancée automatiquement si le cache est absent, vide ou invalide ; les ouvertures suivantes réutilisent cette liste.
 
 Après avoir ajouté, modifié ou supprimé des musiques manuellement dans `user://songs`, utilisez **Refresh song list** dans le menu de téléchargement et d'importation. L'importation d'un ZIP ou le téléchargement d'un pack actualise automatiquement la liste.
+
+## Vidéos (FMV)
+Les vidéos des BMS sont lues pendant la partie. Pour un module ou une beatmap Quaver, placez à côté une vidéo du même nom (`musique.mod` et `musique.mp4`) ; pour un `.qua`, le nom du fichier audio marche aussi et sert à toutes les difficultés.
+
+Les formats MP4, WMV, MPG, AVI, WebM... demandent [FFmpeg](https://ffmpeg.org), installé sur le système ou placé à côté de l'exécutable du jeu. Sans lui (et toujours sur le web et Android), seuls les `.ogv` sont lus. L'affichage se coupe dans OPTIONS, VIDEO SETTINGS, FMV.
 
 ## Crédits
 Ce jeu contient du code source de ces projets :

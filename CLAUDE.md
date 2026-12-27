@@ -36,6 +36,7 @@ scripts/
     XmModule.gd          Lecture du .XM + replay FastTracker II (hérite de ModModule, mêmes notes)
     ModChart.gd          Génération de la chart (lanes, difficultés, niveau)
     ModPlayer.gd         Lecture audio : une voix par canal, keysounds + BGM
+  fmv/                   FmvDecoder.gd (décodage des vidéos par ffmpeg), fmv.gdshader (YUV -> RGB), voir FMV plus bas
   modchart/              Modcharts (voir plus bas) : Modchart.gd (class_name Modchart, base des scripts, timeline, en-tête, confiance), ModPoint.gd (point donné aux mods maison)
   menu/
     title_screen.gd      Écran titre (logo NOISEBMS, PRESS START BUTTON), voir plus bas
@@ -73,6 +74,7 @@ scenes/
   game/demo.gd           Attract mode de l'écran titre (class_name Demo), posé par main.gd par-dessus la partie
   game/stage_failed.gd   Écran STAGE FAILED (class_name StageFailed) : portes qui se ferment, puis fondu au noir (voir plus bas)
   game/copper_bars.gd    Copper bars entre les terrains pour un module (.mod, .xm), posées par main.gd derrière les terrains, hors TRAINING, si `Global.copper_bars` (VIDEO SETTINGS). Chaque canal a une barre avec la rampe de 20 lignes de KAOS. En NOISEBMS, sa largeur suit le niveau sonore en dB avec lissage. En KAOS, le 3ᵉ octet non nul d’une cellule MOD (instrument ou effet en XM) étire la barre au tick 0. Elle se rétracte en 24 pas à 50 Hz
+  game/fmv.gd            Vidéo de la musique entre les terrains (class_name Fmv), posée par main.gd derrière les terrains (voir FMV)
   game/mod_field.gd      Lanes, notes et ligne de jugement déformées par un modchart (class_name ModField) ; modchart_warning.gd : accord du joueur avant d'exécuter le script
   game/judge.gd          Règles IIDX : fenêtres, EX-Score, jauge (class_name Judge)
   menu/                  Scènes des menus
@@ -191,7 +193,7 @@ Depuis STATS du menu principal, `stats_menu.gd` (`scenes/menu/stats_menu.tscn`) 
 Ouvert depuis OPTIONS du menu principal. Tout est dessiné dans `_draw()` comme les menus IIDX console : roue des catégories à gauche, titre et réglages à droite, aide en bas. Thème sombre de la sélection : grille animée (`Background`, `show_behind_parent`) et bandeau `music_select_info.png` en haut, dont la case OPTIONS/START est recouverte par DEFAULT/EFFECT.
 - Platine : choisir ; touche blanche : valider (OK) ; touche noire : retour / annuler (EXIT) ; EFFECT : valeurs par défaut (du réglage, ou de la catégorie sur la roue). Clavier (flèches, Entrée, Échap, Suppr) et souris aussi.
 - Niveaux : catégories -> réglages -> édition (la valeur change en direct, une touche noire remet l'ancienne). Les réglages sont décrits dans `categories` (`var` de Global, type bool/int/choice/action/name).
-- DISPLAY (plein écran, V-SYNC, timing en ms, FPS COUNTER : `Global.show_fps`, les images par seconde (`Engine.get_frames_per_second()`, 3 chiffres, un 4ᵉ à partir de 1000) remplacent le BPM de la plaque centrale en jeu), VIDEO (COPPER BARS activé par défaut et COPPER BARS TYPE, NOISEBMS par défaut ou KAOS), SOUND (volume, audio offset, calibration ; la musique des menus est coupée pour l’instant), DJ NAME (1P et 2P, 6 lettres à la platine ; 1P est le nom du netplay, `Netplay.set_dj_name()` copié dans `Global.p1_name`, 2P est `Global.p2_name` dans settings.cfg ; un nom vide est gardé comme dans le lobby, EFFECT l'efface ; vides par défaut. La sélection les affiche dans les cases P1/P2 du bas, le NAME ENTRY de l'ARCADE part de celui du côté qui joue), CONTROLLER SET UP, EXPERIMENTAL (ENABLE MODCHARTS : `Global.enable_modcharts`, désactivé par défaut ; la sélection ignore alors les modcharts).
+- DISPLAY (plein écran, V-SYNC, timing en ms, FPS COUNTER : `Global.show_fps`, les images par seconde (`Engine.get_frames_per_second()`, 3 chiffres, un 4ᵉ à partir de 1000) remplacent le BPM de la plaque centrale en jeu), VIDEO (FMV activé par défaut : `Global.show_fmv`, voir FMV, COPPER BARS activé par défaut et COPPER BARS TYPE, NOISEBMS par défaut ou KAOS), SOUND (volume, audio offset, calibration ; la musique des menus est coupée pour l’instant), DJ NAME (1P et 2P, 6 lettres à la platine ; 1P est le nom du netplay, `Netplay.set_dj_name()` copié dans `Global.p1_name`, 2P est `Global.p2_name` dans settings.cfg ; un nom vide est gardé comme dans le lobby, EFFECT l'efface ; vides par défaut. La sélection les affiche dans les cases P1/P2 du bas, le NAME ENTRY de l'ARCADE part de celui du côté qui joue), CONTROLLER SET UP, EXPERIMENTAL (ENABLE MODCHARTS : `Global.enable_modcharts`, désactivé par défaut ; la sélection ignore alors les modcharts).
 - CONTROLLER SET UP (`controller_panel.gd`, nœud enfant `ControllerPanel` que `options_menu.gd` dessine dans son panneau et à qui il passe les commandes, niveau `Level.CONTROLLER`) : onglets 1P/2P et manette utilisée, platine du côté choisi qui s'allume avec les entrées (cliquer un élément l'assigne), puis 16 lignes sur 2 colonnes : touches 1~7, ASSIGN ALL, TT UP/DOWN, ANALOG TT, E1~E4, PLAYER SIDE.
   Le côté est celui du joueur qui a validé la catégorie. Touche blanche sur une ligne : attend l'entrée (Échap ou clic droit annule, une touche passe ANALOG TT) ; pendant ce temps et `ASSIGN_GUARD_MS` après, le menu ignore les manettes (`busy()`). EFFECT : la touche sous le curseur, le côté entier sur ASSIGN ALL / PLAYER SIDE, les deux côtés depuis la roue. Une entrée utilisée deux fois s'affiche en rouge.
   **Mode test** (`testing`, `update_test()` appelée à chaque image par l'écran qui montre la platine) : E3 VEFX de l'un ou l'autre côté le lance (pas pendant une assignation) ; les entrées n'allument plus que la platine, le menu les ignore toutes (`busy()`, souris et clavier compris). E3 maintenu `TEST_EXIT_HOLD_MS` (2 s, l'appui qui l'a lancé ne compte pas) ou Échap en sort ; `draw_test_banner()` affiche TEST MODE et la progression du maintien.
@@ -329,9 +331,17 @@ Chaque fichier .bms, .bme, .bml ou .bmson est une difficulté de la musique de s
 - `length` : fin du dernier son (coupé par la reprise suivante du même son) + `LEAD_IN`.
 
 ### Limites
-- Pas de BGA, de `#TOTAL`, de `#RANK`, de LNTYPE 2, de mines.
+- Pas de BGA en images (seulement les vidéos, voir FMV), de `#TOTAL`, de `#RANK`, de LNTYPE 2, de mines.
 - Godot transforme `\` en `/` dans les chemins : un dossier dont le nom contient un `\` (mojibake de zip) n'est pas lisible.
 - Les titres japonais demandent une police système avec ces glyphes. `Global.add_cjk_fallback()` donne au démarrage à chaque police de `assets/font` une `SystemFont` japonaise (`CJK_FONT_NAMES`) en secours : le secours système (`allow_system_fallback`) recherche la police à chaque mise en forme (plusieurs ms par titre, la roue ramait).
+
+## FMV (`scenes/game/fmv.gd`, `scripts/fmv/`)
+
+Vidéo de la musique entre les terrains comme sur IIDX (`main.addFmv()`, `FMV_AREA`, réduite à côté du graphe PACEMAKER en DP et en netplay), à la place des copper bars. Jamais en TRAINING (le panneau prend le milieu) ni dans un modchart.
+- `Fmv.find()` : les vidéos d'un BMS (`BmsChart.videos` : `#BMPxx` + canaux 04 et 07, bmson `bga_events` et `layer_events` ; les images et le canal POOR 06 sont ignorés), sinon un fichier du même nom que la chart dans son dossier (`EXTENSIONS`, sans casse), ou que l'`AudioFile` pour un .qua (une vidéo pour toutes les difficultés). Le format .qua n'a pas de champ vidéo, seulement `BackgroundFile` et `BannerFile` (images). La vidéo part à son événement, ou avec la musique (`LEAD_IN`).
+- Godot ne lit que l'Ogg Theora : `FmvDecoder` lance `ffmpeg` (à côté du jeu, sinon dans le PATH, `find_program()`) avec `OS.execute_with_pipe()`, un thread lit les images YUV4MPEG (au plus `QUEUE_SIZE` d'avance, `MAX_WIDTH` px, `MAX_FPS`), le shader les convertit. L'image suit `currentSongPos` du terrain, les images en retard sont sautées. `close()` tue ffmpeg et attend le thread.
+- Sans ffmpeg (toujours sur le web et Android), seuls les `.ogv` sont lus, par un `VideoStreamPlayer` lancé à l'heure mais pas recalé ensuite. Le son des vidéos n'est jamais joué.
+- Le netplay envoie les vidéos d'un BMS avec son dossier, pas celles d'un module ou d'un .qua.
 
 ## Modcharts (`scripts/modchart/`, `scenes/game/mod_field.gd`)
 

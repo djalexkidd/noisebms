@@ -57,6 +57,7 @@ var categories = [
 		{"name": "FPS COUNTER", "var": "show_fps", "type": "bool", "desc": "Show the frames per second in place of the BPM in game."},
 	]},
 	{"title": ["VIDEO", "SETTINGS"], "icon": "video", "desc": "Animations shown while playing.", "items": [
+		{"name": "FMV", "var": "show_fmv", "type": "bool", "desc": "Play the video of the song between the playfields. Needs FFMPEG, except for the .OGV videos."},
 		{"name": "COPPER BARS", "var": "copper_bars", "type": "bool", "desc": "Amiga demo copper bars between the playfields when playing a module (.MOD, .XM)."},
 		{"name": "COPPER BARS TYPE", "var": "copper_bars_type", "type": "choice", "values": ["NOISEBMS", "KAOS"], "labels": ["NOISEBMS", "KAOS"], "desc": "NOISEBMS follows the volume in dB. KAOS extends on tracker commands and retracts in steps."},
 	]},

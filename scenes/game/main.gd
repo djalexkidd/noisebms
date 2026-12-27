@@ -19,6 +19,9 @@ const TRAINING_PANEL : GDScript = preload("res://scripts/training/training_panel
 const TRAINING_RECT : Rect2 = Rect2(442, 6, 396, 488)
 const TRAINING_REPEAT_DELAY : float = 1.0
 const MODCHART_WARNING : GDScript = preload("res://scenes/game/modchart_warning.gd")
+# Room for the video between the playfields, and the margin beside the PACEMAKER graph
+const FMV_AREA : Rect2 = Rect2(410, 16, 460, 470)
+const FMV_MARGIN : float = 8.0
 const COPPER_BARS : GDScript = preload("res://scenes/game/copper_bars.gd")
 
 var playersDone : int = 0
@@ -95,9 +98,11 @@ func _ready() -> void:
 		field.decide = decide
 		field.modchart = modchart
 		field.start()
-	# Copper bars between the playfields for a module (VIDEO SETTINGS), behind the playfields.
+	# Video of the song, or copper bars for a module, between the playfields and behind them (VIDEO SETTINGS).
 	# Not in TRAINING, its panel takes the middle
-	if Global.copper_bars and not Training.active and not playing.is_empty() and playing[0].keysoundPlayer is ModPlayer:
+	if addFmv():
+		pass
+	elif Global.copper_bars and not Training.active and not playing.is_empty() and playing[0].keysoundPlayer is ModPlayer:
 		var bars : Node2D = COPPER_BARS.new()
 		bars.player = playing[0].keysoundPlayer
 		add_child(bars)
@@ -116,6 +121,32 @@ func _ready() -> void:
 			demo.leave()
 		else:
 			demo.reveal()
+
+# Add the video of the song, false if there is none. A modchart has its own visuals
+func addFmv() -> bool:
+	if not Global.show_fmv or Training.active or modchart or playing.is_empty() or playing[0].endPos <= 0.0:
+		return false
+	var first : Playfield = playing[0]
+	var videos : Array = Fmv.find(first.chartPath, first.keysoundPlayer.chart if first.keysoundPlayer is BmsPlayer else null)
+	if videos.is_empty():
+		return false
+	var fmv : Fmv = Fmv.new()
+	fmv.field = first
+	fmv.videos = videos
+	fmv.area = FMV_AREA
+	# The PACEMAKER graph beside the lanes (double play, netplay) takes a part of the middle
+	if first.showsPacemaker() and not first.pacemakerRect.has_area():
+		var graph : Rect2 = first.sideRect(Playfield.PACEMAKER_RECT)
+		graph.position += first.position
+		if first.mirrored:
+			fmv.area.end.x = graph.position.x - FMV_MARGIN
+		else:
+			var right : float = fmv.area.end.x
+			fmv.area.position.x = graph.end.x + FMV_MARGIN
+			fmv.area.end.x = right
+	add_child(fmv)
+	move_child(fmv, 0)
+	return true
 
 # Run the script of a modchart once the player accepted it, false to go back
 func loadModchart() -> bool:

@@ -84,6 +84,8 @@ var show_fps = false
 var audio_offset = 0
 var fullscreen = false
 var vsync = true
+# Videos between the playfields while playing (VIDEO SETTINGS)
+var show_fmv = true
 # Copper bars between the playfields while a module plays (VIDEO SETTINGS)
 var copper_bars = true
 var copper_bars_type = "NOISEBMS"
@@ -100,6 +102,7 @@ const SETTINGS_PATH = "user://settings.cfg"
 const SETTING_DEFAULTS = {
 	"fullscreen": false,
 	"vsync": true,
+	"show_fmv": true,
 	"copper_bars": true,
 	"copper_bars_type": "NOISEBMS",
 	"enable_modcharts": false,

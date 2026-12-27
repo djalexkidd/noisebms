@@ -39,6 +39,8 @@ var soundFiles : PackedStringArray = []
 var shiftJisNames : bool = false
 # Sound file played as the music select preview (#PREVIEW, bmson preview_music), "" if none
 var previewFile : String = ""
+# Videos shown while playing (BGA), in time order: {time, file}, seconds with the lead-in. The images are ignored
+var videos : Array = []
 # Volume of all the sounds (#VOLWAV)
 var volume : float = 1.0
 # All the sounds of the song in time order (seconds, without the lead-in): {time, sound, offset, cut}
@@ -94,6 +96,7 @@ static func load_file(path : String, random : bool = true) -> BmsChart:
 func parseBms(text : String, random : bool) -> bool:
 	var header : Dictionary = {}
 	var wavs : Dictionary = {}
+	var bitmaps : Dictionary = {}
 	var bpms : Dictionary = {}
 	var stops : Dictionary = {}
 	var lnObjects : Dictionary = {}
@@ -153,6 +156,8 @@ func parseBms(text : String, random : bool) -> bool:
 			continue
 		if command.length() == 6 and command.begins_with("#WAV"):
 			wavs[line.substr(4, 2)] = value
+		elif command.length() == 6 and command.begins_with("#BMP"):
+			bitmaps[line.substr(4, 2)] = value
 		elif command.length() == 6 and command.begins_with("#BPM"):
 			bpms[line.substr(4, 2)] = value.to_float()
 		elif command.length() == 7 and command.begins_with("#STOP"):
@@ -166,7 +171,7 @@ func parseBms(text : String, random : bool) -> bool:
 
 	# The ids are case sensitive only with #BASE 62
 	if not base62:
-		for dictionary in [wavs, bpms, stops, lnObjects]:
+		for dictionary in [wavs, bitmaps, bpms, stops, lnObjects]:
 			var copy : Dictionary = dictionary.duplicate()
 			dictionary.clear()
 			for id in copy:
@@ -203,6 +208,8 @@ func parseBms(text : String, random : bool) -> bool:
 	var timing : Array = []
 	# [beat, sound id]
 	var background : Array = []
+	# [beat, file]
+	var bga : Array = []
 	# [lane, beat] -> sound id, a later line replaces the notes of an earlier one
 	var visible : Dictionary = {}
 	var long : Dictionary = {}
@@ -221,6 +228,10 @@ func parseBms(text : String, random : bool) -> bool:
 			match channel:
 				"01", PEDAL_CHANNEL:
 					background.append([beat, id])
+				# BGA and its layer, a video can be in either one
+				"04", "07":
+					if bitmaps.has(id):
+						bga.append([beat, ShiftJIS.decode(bitmaps[id])])
 				"03":
 					timing.append([beat, 0, float(id.hex_to_int())])
 				"08":
@@ -238,6 +249,7 @@ func parseBms(text : String, random : bool) -> bool:
 						else:
 							long[[lane, beat]] = id
 	buildTimeline(header.get("#BPM", "").to_float(), timing)
+	addVideos(bga)
 
 	# [beat, sound id, end beat or -1] of each lane
 	var laneNotes : Array = []
@@ -314,6 +326,16 @@ func parseBmson(text : String) -> bool:
 		if e is Dictionary:
 			timing.append([num(e.get("y")) / resolution, 1, num(e.get("duration")) / resolution])
 	buildTimeline(num(info.get("init_bpm")), timing)
+	if data.get("bga") is Dictionary:
+		var files : Dictionary = {}
+		for e in arrayField(data["bga"], "bga_header"):
+			if e is Dictionary:
+				files[num(e.get("id"), -1.0)] = str(e.get("name", ""))
+		var bga : Array = []
+		for e in arrayField(data["bga"], "bga_events") + arrayField(data["bga"], "layer_events"):
+			if e is Dictionary and files.has(num(e.get("id"))):
+				bga.append([num(e.get("y")) / resolution, files[num(e.get("id"))]])
+		addVideos(bga)
 
 	# [time, sound, lane, end time, offset], a sound restarts at each note without the continue flag
 	var events : Array = []
@@ -353,6 +375,13 @@ func parseBmson(text : String) -> bool:
 			measures.append(beatToTime(num(line.get("y")) / resolution) + LEAD_IN)
 	measures.sort()
 	return true
+
+# Keep the videos of the BGA events [beat, file]
+func addVideos(bga : Array) -> void:
+	bga.sort()
+	for event in bga:
+		if event[1].get_extension().to_lower() in Fmv.EXTENSIONS:
+			videos.append({"time": beatToTime(event[0]) + LEAD_IN, "file": event[1]})
 
 # A number of the bmson, or the default value if it is missing
 static func num(value, default : float = 0.0) -> float:

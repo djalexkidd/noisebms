@@ -1573,6 +1573,10 @@ func drawHud(canvas : CanvasItem) -> void:
 	canvas.draw_string(FONT, Vector2(middle - 64, difficulty.position.y + 64), "LEVEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, LABEL_COLOR)
 	drawNumber(canvas, Vector2(middle + 54, difficulty.position.y + 66), songInfo.get("level", 0), 2, 20)
 
+# The 1P side of a double play shows the graph of both sides, no graph in local versus
+func showsPacemaker() -> bool:
+	return scorer == self and not versus and not Training.active and modField == null and noteCount > 0 and opt("pacemaker") != 0
+
 # PACEMAKER graph like in IIDX: the scores on top, a bar for the score, the best score and the target, the differences under them.
 # Laid out for PACEMAKER_RECT and scaled up to fill the hidden side
 func drawPacemaker(canvas : CanvasItem) -> void:
@@ -1883,8 +1887,7 @@ class Overlay extends Node2D:
 		field.drawKeys(self)
 		if field.active:
 			field.drawHud(self)
-			# The 1P side of a double play shows the graph of both sides, no graph in local versus
-			if field.scorer == field and not field.versus and not Training.active and field.modField == null and field.noteCount > 0 and field.opt("pacemaker") != 0:
+			if field.showsPacemaker():
 				field.drawPacemaker(self)
 		if field.modField:
 			return
