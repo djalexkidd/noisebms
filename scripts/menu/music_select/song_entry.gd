@@ -11,6 +11,11 @@ var chart_index = 0
 var path = ""
 var difficulty_name = ""
 var is_random = false
+# Blinks the FULL COMBO of the song info, shared since all the entries write in the same label
+static var lamp_tween: Tween
+
+# Time of each color, the same rhythm as the lamp of the wheel
+const FULL_COMBO_BLINK = 0.125
 
 const COLORS = {
 	"Beginner": Color(0.3, 1, 0.3),
@@ -139,6 +144,9 @@ func update_best_score(best_score: Control) -> void:
 	var best = Scores.get_best(path, difficulty_name, charts[chart_index]["double"])
 	var lamp_label = best_score.get_node("Lamp")
 	var score_label = best_score.get_node("Score")
+	if lamp_tween:
+		lamp_tween.kill()
+		lamp_tween = null
 	if best.is_empty():
 		lamp_label.text = "NO PLAY"
 		lamp_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
@@ -146,6 +154,12 @@ func update_best_score(best_score: Control) -> void:
 		return
 	lamp_label.text = Scores.LAMPS[best["lamp"]]
 	lamp_label.add_theme_color_override("font_color", Scores.LAMP_COLORS[best["lamp"]])
+	# FULL COMBO blinks yellow and white
+	if Scores.LAMPS[best["lamp"]] == "FULL COMBO":
+		lamp_tween = lamp_label.create_tween().set_loops()
+		for color in [Color.WHITE, Scores.LAMP_COLORS[best["lamp"]]]:
+			lamp_tween.tween_interval(FULL_COMBO_BLINK)
+			lamp_tween.tween_callback(lamp_label.add_theme_color_override.bind("font_color", color))
 	score_label.text = "%s  EX %d (%.2f%%)" % [Scores.rank(best["rate"]), best["ex_score"], best["rate"]]
 
 func _on_focus_exited() -> void:
