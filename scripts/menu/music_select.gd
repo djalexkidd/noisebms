@@ -5,6 +5,21 @@ const ALPHABET_CATEGORIES = ["ABCD", "EFGH", "IJKL", "MNOP", "QRST", "UVWXYZ", "
 const ROOT_FOLDER_CATEGORY = "SONGS"
 # Folder categories (one per folder of user://songs), by folder name
 var folder_categories := {}
+# PLAY DATA categories, by clear lamp (indexes in Scores.LAMPS, -1 when not played). ASSIST CLEAR goes with EASY CLEAR, PERFECT with FULL COMBO
+const PLAY_DATA_CATEGORIES = [
+	{"name": "NO PLAY", "lamps": [-1], "outline": Color8(20, 42, 1), "textures": [preload("res://assets/music_select/play_data_no_play.png")]},
+	{"name": "FAILED", "lamps": [0], "outline": Color8(95, 0, 0), "textures": [preload("res://assets/music_select/play_data_failed.png")]},
+	{"name": "EASY CLEAR", "lamps": [1, 2], "outline": Color8(20, 42, 1), "textures": [preload("res://assets/music_select/play_data_easy_clear.png")]},
+	{"name": "CLEAR", "lamps": [3], "outline": Color8(28, 42, 91), "textures": [preload("res://assets/music_select/play_data_clear.png")]},
+	{"name": "HARD CLEAR", "lamps": [4], "outline": Color8(110, 34, 0), "textures": [preload("res://assets/music_select/play_data_hard_clear.png")]},
+	{"name": "FULL COMBO", "lamps": [5, 6], "outline": Color8(28, 42, 91), "textures": [
+		preload("res://assets/music_select/play_data_full_combo_0.png"),
+		preload("res://assets/music_select/play_data_full_combo_1.png"),
+		preload("res://assets/music_select/play_data_full_combo_2.png"),
+	]},
+]
+# Their nodes, in the same order
+var play_data_categories: Array[Control] = []
 
 # Opened from the netplay lobby: only P1 plays, the chosen song goes to the room
 var netplay = false
@@ -71,6 +86,7 @@ func _ready():
 	for player in [1, 2]:
 		options_x[player] = game_options(player).position.x
 	$SongWheel.hide()
+	add_play_data_categories()
 	# Draw the loading screen before the work starts
 	await get_tree().process_frame
 	await load_and_add_songs()
@@ -129,6 +145,7 @@ func add_song_entry(group: Array):
 	var charts = group.map(func(song): return {
 		"path": song["path"], "difficulty_name": song["DifficultyName"],
 		"level": int(song["Difficulty"]), "notes": int(song["Notes"]), "double": song["Style"] == "DP",
+		"lamp": Scores.get_best(song["path"], song["DifficultyName"], song["Style"] == "DP").get("lamp", -1),
 	})
 	sort_charts(charts)
 	var title = group_title(group.map(func(song): return song["Title"]))
@@ -161,6 +178,21 @@ func add_song_entry(group: Array):
 		get_node(level_path).show()
 		get_node(level_path + "/MusicList").add_child(new_song_entry(title, artist, charts.filter(func(chart): return chart["level"] == level)))
 
+	# A PLAY DATA category only has the difficulties with its lamps
+	for index in PLAY_DATA_CATEGORIES.size():
+		var lamps = PLAY_DATA_CATEGORIES[index]["lamps"]
+		var lamp_charts = charts.filter(func(chart): return chart["lamp"] in lamps)
+		if not lamp_charts.is_empty():
+			play_data_categories[index].show()
+			play_data_categories[index].get_node("MusicList").add_child(new_song_entry(title, artist, lamp_charts))
+
+# The PLAY DATA categories, after the others and hidden while they are empty
+func add_play_data_categories() -> void:
+	for data in PLAY_DATA_CATEGORIES:
+		var category = new_category(data["name"], data["textures"][0], data["outline"], data["textures"] if data["textures"].size() > 1 else [])
+		category.hide()
+		play_data_categories.append(category)
+
 # The folder of user://songs that holds the song, its subfolders are not categories
 func song_folder(file_path: String) -> String:
 	var relative = file_path.trim_prefix("user://songs/")
@@ -171,11 +203,20 @@ func song_folder(file_path: String) -> String:
 func folder_category(folder: String) -> Control:
 	if folder_categories.has(folder):
 		return folder_categories[folder]
+	var category = new_category(folder.to_upper() if folder != "" else ROOT_FOLDER_CATEGORY, preload("res://assets/music_select/version.png"))
+	folder_categories[folder] = category
+	return category
+
+# An empty category at the end of the wheel
+func new_category(category_name: String, texture: Texture2D, outline := Color.TRANSPARENT, frames := []) -> Control:
 	var category = VBoxContainer.new()
 	category.add_theme_constant_override("separation", 0)
 	var button = preload("res://scenes/menu/music_select/category/category_purple.tscn").instantiate()
-	button.category_name = folder.to_upper() if folder != "" else ROOT_FOLDER_CATEGORY
-	button.category_texture = preload("res://assets/music_select/version.png")
+	button.name = "Category"
+	button.category_name = category_name
+	button.category_texture = texture
+	button.outline_color = outline
+	button.frames = frames
 	category.add_child(button)
 	var music_list = VBoxContainer.new()
 	music_list.name = "MusicList"
@@ -183,7 +224,6 @@ func folder_category(folder: String) -> Control:
 	music_list.add_theme_constant_override("separation", 0)
 	category.add_child(music_list)
 	$SongWheel/Categories.add_child(category)
-	folder_categories[folder] = category
 	return category
 
 # Folder categories by name (natural order), the songs outside a folder last

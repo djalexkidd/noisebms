@@ -3,6 +3,9 @@ extends Control
 const ANALOG_STEP = 0.08
 const SCROLL_DURATION = 0.16
 const CATEGORY_DURATION = 0.22
+# Font size of the category name in the song info
+const CATEGORY_NAME_SIZE = 32
+const MIN_CATEGORY_NAME_SIZE = 16
 const RANDOM_PREVIEW_INTERVAL = 0.06
 const RANDOM_TITLE_SPEED = 80.0
 # Sound effects, made by tools/make_select_sounds.py
@@ -25,6 +28,8 @@ var scroll_tween: Tween
 var category_tween: Tween
 var rows_layer: Control
 var info_entry: Control
+# Category shown in the song info, null on a song
+var info_category: Control
 var preview_songs: Array[Node] = []
 var preview_index = 0
 var preview_time = 0.0
@@ -182,6 +187,7 @@ func play_random_song(entry: Control) -> void:
 
 func _update_song_info() -> void:
 	var selected = entries[selected_index] if opened_category != null and selected_index > 0 else null
+	_update_category_info(entries[selected_index] if selected == null else null)
 	if selected == info_entry:
 		return
 	info_entry = selected
@@ -200,6 +206,27 @@ func _update_song_info() -> void:
 			return
 	selected.update_song_info()
 
+# Name of the category under the cursor and its number of songs (in the style played), instead of the song info
+func _update_category_info(entry: Control) -> void:
+	if entry == info_category:
+		return
+	info_category = entry
+	var song_info = get_parent().get_node("SongInfo")
+	for label in ["SongName", "ArtistName", "Difficulties", "BestScore"]:
+		song_info.get_node(label).visible = entry == null
+	for label in ["CategoryName", "CategoryCount"]:
+		song_info.get_node(label).visible = entry != null
+	if entry == null:
+		return
+	var count = _songs(entry.get_parent()).filter(func(song): return not song.is_random).size()
+	# A long name shrinks to fit on one line, then is cut
+	var name_label: Label = song_info.get_node("CategoryName")
+	var name_width = name_label.get_theme_font("font").get_string_size(entry.category_name, HORIZONTAL_ALIGNMENT_LEFT, -1, CATEGORY_NAME_SIZE).x
+	var font_size = floori(CATEGORY_NAME_SIZE * minf(1.0, song_info.size.x / name_width)) if name_width > 0 else CATEGORY_NAME_SIZE
+	name_label.add_theme_font_size_override("font_size", maxi(font_size, MIN_CATEGORY_NAME_SIZE))
+	name_label.text = entry.category_name
+	song_info.get_node("CategoryCount").text = "%d %s" % [count, "SONG" if count == 1 else "SONGS"]
+
 # Song under the cursor, null on a category or a random entry
 func selected_song() -> Control:
 	if opened_category == null or selected_index == 0 or entries[selected_index].is_random:
@@ -213,6 +240,7 @@ func refresh(sound := true) -> void:
 	for row in rows:
 		row.remove_meta("source")
 	info_entry = null
+	info_category = null
 	_render()
 
 func _process(delta: float) -> void:
@@ -223,6 +251,9 @@ func _process(delta: float) -> void:
 		var title = row.get_node_or_null("RandomTitle")
 		if row.visible and title != null:
 			title.scroll_title(title_scroll)
+		# Animated categories
+		if row.visible and row.has_meta("source"):
+			row.texture_normal = row.get_meta("source").texture_normal
 	if preview_songs.is_empty():
 		return
 	preview_time += delta
